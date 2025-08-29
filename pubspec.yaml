@@ -34,10 +34,13 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
-  provider: ^6.1.2         # Pour la gestion d'état
+  shared_preferences: ^2.0.0
   pdf: ^3.10.8             # Pour créer des documents PDF
   printing: ^5.12.0        # Pour afficher/sauver/imprimer le PDF
-
+  google_generative_ai: ^0.4.0 # Pour l'API Gemini
+  path_provider: ^2.1.5
+  open_file: ^3.5.10
+  intl: ^0.20.2
 
 dev_dependencies:
   flutter_test:
@@ -46,6 +49,8 @@ dev_dependencies:
   flutter_native_splash: ^2.4.0
   flutter_launcher_icons: ^0.13.1
   shared_preferences: ^2.2.0
+
+
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
   # activated in the `analysis_options.yaml` file located at the root of your
@@ -70,24 +75,42 @@ flutter:
      - assets/connexion.png
      - assets/accueil.png
      - assets/background1.jpeg
-     - assets/splash_logo.png
+     - assets/logoSlide.png
      - assets/logo.png
+     - assets/saumon.jpg
+     - assets/s.jpeg
+     - assets/ndole.jpeg
+     - assets/fitness.jpeg
+     - assets/quinoa.jpg
+     - assets/poulet DG.jpg
+     - assets/eru.jpg
+     - assets/koki.jpg
+     - assets/achu.jpg
+     - assets/mbongo.jpg
+     - assets/okok.jpg
+     - assets/nkui.jpg
+     - assets/soya.jpg
+     - assets/peppersoup.jpg
+     - assets/beignetbanane.jpg
+     - assets/kilichi.jpg
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
-# Configuration splash screen
-flutter_native_splash:
-  color: "#ffffff"
-  image: assets/logo.png
-  fullscreen: true
-  android: true
-  ios: true
   # For details regarding adding assets from package dependencies, see
   # https://flutter.dev/to/asset-from-package
 # Configuration icône application
 flutter_launcher_icons:
   android: true
   image_path: "assets/logo.png"
+  min_sdk_android: 21
+
+flutter_native_splash:
+  color: "#42a5f5"  # Couleur de fond (par exemple, bleu)
+  image: assets/logo.png  # Chemin vers ton image personnalisée (optionnel ; si omis, utilise une couleur unie)
+  android: true  # Générer pour Android
+  android_12:
+    image: assets/logo.png  # Pour Android 12+ (optionnel)
+    color: "#42a5f5"
 
   # To add custom fonts to your application, add a fonts section here,
   # in this "flutter" section. Each entry in this list should have a

@@ -1,24 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:async';
+
 import '../pages/slides.dart';
 import '../pages/accueil.dart';
 
-void main() {
-  runApp(WellBeingApp());
-}
-
-class WellBeingApp extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'WellBeing',
-      debugShowCheckedModeBanner: false,
-      home: WelcomePage(),
-    );
-  }
-}
-
 class WelcomePage extends StatefulWidget {
+  const WelcomePage({super.key});
+
   @override
   _WelcomePageState createState() => _WelcomePageState();
 }
@@ -27,24 +16,45 @@ class _WelcomePageState extends State<WelcomePage> {
   @override
   void initState() {
     super.initState();
-    _startSplashScreen();
+    _checkLoginStatus();
   }
 
-  Future<void> _startSplashScreen() async {
-    await Future.delayed(Duration(seconds: 8));
+  Future<void> _checkLoginStatus() async {
+    try {
+      await Future.wait([
+        Future.delayed(const Duration(seconds: 3)),
+        SharedPreferences.getInstance(),
+      ]).then((results) async {
+        final prefs = results[1] as SharedPreferences;
 
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('authToken');
+        // Lire les préférences
+        final bool isConnected = prefs.getBool('isConnected') ?? false;
+        final String? userId = prefs.getString('userId');
 
-    if (token != null && token.isNotEmpty) {
+        // Vérifier si le widget est toujours monté
+        if (!mounted) return;
+
+        // Redirection
+        if (isConnected && userId != null) {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (_) => AccueilPage(userId: userId)),
+          );
+        } else {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (_) => SlidePage()),
+          );
+        }
+      });
+    } catch (e) {
+      // Gérer les erreurs (exemple : problème d'accès à SharedPreferences)
+      if (!mounted) return;
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => AccueilPage(userId: 'userId')),
-      );
-    } else {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => SlidePage()),
+        MaterialPageRoute(
+          builder: (_) => SlidePage(),
+        ), // Redirection par défaut
       );
     }
   }
@@ -53,28 +63,15 @@ class _WelcomePageState extends State<WelcomePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Stack(
+        fit: StackFit.expand,
         children: [
-          // Image de fond
-          Positioned.fill(
-            child: Image.asset('assets/splash_logo.png', fit: BoxFit.cover),
-          ),
-          // Couche sombre
-          Positioned.fill(
-            child: Container(color: Colors.black.withOpacity(0.1)),
-          ),
-          // Chargement
-          Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                CircularProgressIndicator(color: Colors.cyan),
-                SizedBox(height: 20),
-                Text(
-                  "Chargement...",
-                  style: TextStyle(fontSize: 18, color: Colors.white),
+          Image.asset(
+            'assets/logo.png',
+            fit: BoxFit.contain, // Préserver les proportions
+            errorBuilder:
+                (context, error, stackTrace) => const Center(
+                  child: Icon(Icons.error, color: Colors.red, size: 50),
                 ),
-              ],
-            ),
           ),
         ],
       ),

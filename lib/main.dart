@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'pages/welcome_page.dart';
-import 'package:provider/provider.dart';
-//import 'provider/menu_provider.dart'; // Importer l'écran d'inscription
 
 void main() {
   runApp(const MyApp());

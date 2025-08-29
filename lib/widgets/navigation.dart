@@ -90,12 +90,16 @@ class BottomNavigationWidget extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, color: isActive ? Colors.green : Colors.grey, size: 24),
+          Icon(
+            icon,
+            color: isActive ? Colors.indigoAccent : Colors.grey,
+            size: 24,
+          ),
           SizedBox(height: 4),
           Text(
             label,
             style: TextStyle(
-              color: isActive ? Colors.green : Colors.grey,
+              color: isActive ? Colors.indigoAccent : Colors.grey,
               fontSize: 12,
               fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
             ),

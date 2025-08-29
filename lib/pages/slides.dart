@@ -98,7 +98,6 @@ class _SlidePageState extends State<SlidePage> {
   }
 
   void _goToLogin() {
-    // Navigation vers la page de connexion
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(builder: (context) => const ConnexionPage()),
@@ -134,7 +133,7 @@ class _SlidePageState extends State<SlidePage> {
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(8),
                         child: Image.asset(
-                          'assets/logo.png', // Chemin de ton image
+                          'assets/logoSlide.png',
                           fit: BoxFit.cover,
                         ),
                       ),

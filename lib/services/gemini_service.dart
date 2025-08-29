@@ -5,7 +5,7 @@ class GeminiService {
   final String _apiKey =
       'AIzaSyB8Wsuzq9lDNB6VJgKuSEcryqTZ42j7ngo'; // Remplace par ta vraie clé
   final String _url =
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=AIzaSyB8Wsuzq9lDNB6VJgKuSEcryqTZ42j7ngo';
+      'https://generativelanguage.googleapis.com/v1beta:generateContent?key=AIzaSyB8Wsuzq9lDNB6VJgKuSEcryqTZ42j7ngo';
 
   Future<String> generateMenu(String prompt) async {
     final uri = Uri.parse('$_url$_apiKey');

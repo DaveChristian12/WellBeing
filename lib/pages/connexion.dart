@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api_service.dart';
-import '../pages/inscription.dart'; // Pour naviguer vers l'inscription
-import '../pages/accueil.dart'; // Import de la page d'accueil
+import '../pages/inscription.dart';
+import '../pages/accueil.dart';
 
 class ConnexionPage extends StatefulWidget {
   const ConnexionPage({super.key});
@@ -13,45 +14,89 @@ class ConnexionPage extends StatefulWidget {
 class _LoginScreenState extends State<ConnexionPage> {
   final _formKey = GlobalKey<FormState>();
   final _apiService = ApiService();
-
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+
   bool _isLoading = false;
+  String? _emailError;
+  String? _passwordError;
+
+  /// Sauvegarde l'état de connexion dans SharedPreferences
+  Future<void> _saveLoginState(String userId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('isConnected', true);
+    await prefs.setString('userId', userId);
+  }
 
   Future<void> _performLogin() async {
-    if (_formKey.currentState!.validate()) {
-      setState(() => _isLoading = true);
-      try {
-        final result = await _apiService.login(
-          _emailController.text,
-          _passwordController.text,
-        );
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              "Connexion réussie ! Bienvenue. ID: ${result['user_id']}",
+    // Réinitialiser les messages d'erreur
+    setState(() {
+      _emailError = null;
+      _passwordError = null;
+    });
+
+    // Vérifier si les champs sont vides
+    bool isValid = true;
+    if (_emailController.text.isEmpty) {
+      setState(() {
+        _emailError = 'Requis';
+      });
+      isValid = false;
+    }
+    if (_passwordController.text.isEmpty) {
+      setState(() {
+        _passwordError = 'Requis';
+      });
+      isValid = false;
+    }
+
+    if (!isValid) return;
+
+    setState(() => _isLoading = true);
+
+    try {
+      final result = await _apiService.login(
+        _emailController.text,
+        _passwordController.text,
+      );
+
+      // Sauvegarder l'état de connexion
+      await _saveLoginState(result['user_id'].toString());
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Connexion réussie ! Bienvenue."),
+          backgroundColor: Colors.green,
+        ),
+      );
+
+      // Navigation vers la page d'accueil
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder:
+              (context) => AccueilPage(userId: result['user_id'].toString()),
+        ),
+      );
+    } catch (e) {
+      showDialog(
+        context: context,
+        barrierDismissible: true,
+        builder: (BuildContext context) {
+          return AlertDialog(
+            title: const Text('Erreur de connexion'),
+            content: const Text(
+              'Veuillez entrer un email/mot de passe valide ou inscrivez-vous.',
             ),
-            backgroundColor: Colors.green,
-          ),
-        );
-        // Navigation vers la page d'accueil après connexion réussie
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder:
-                (context) => AccueilPage(userId: result['user_id'].toString()),
-          ),
-        );
-      } catch (e) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text("Erreur: ${e.toString()}"),
-            backgroundColor: Colors.red,
-          ),
-        );
-      } finally {
-        setState(() => _isLoading = false);
-      }
+            backgroundColor: Colors.white.withOpacity(0.9),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(15),
+            ),
+          );
+        },
+      );
+    } finally {
+      setState(() => _isLoading = false);
     }
   }
 
@@ -61,9 +106,7 @@ class _LoginScreenState extends State<ConnexionPage> {
       body: Container(
         decoration: BoxDecoration(
           image: DecorationImage(
-            image: AssetImage(
-              'assets/connexion.png',
-            ), // Remplacez par votre image de fond
+            image: const AssetImage('assets/connexion.png'),
             fit: BoxFit.cover,
             colorFilter: ColorFilter.mode(
               Colors.black.withOpacity(0.6),
@@ -82,13 +125,13 @@ class _LoginScreenState extends State<ConnexionPage> {
                     Container(
                       width: 8,
                       height: 8,
-                      decoration: BoxDecoration(
+                      decoration: const BoxDecoration(
                         color: Colors.green,
                         shape: BoxShape.circle,
                       ),
                     ),
-                    SizedBox(width: 10),
-                    Text(
+                    const SizedBox(width: 10),
+                    const Text(
                       'WellBeing',
                       style: TextStyle(
                         color: Colors.white,
@@ -103,9 +146,9 @@ class _LoginScreenState extends State<ConnexionPage> {
               Expanded(
                 child: Center(
                   child: SingleChildScrollView(
-                    padding: EdgeInsets.symmetric(horizontal: 30),
+                    padding: const EdgeInsets.symmetric(horizontal: 30),
                     child: Container(
-                      padding: EdgeInsets.all(30),
+                      padding: const EdgeInsets.all(30),
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.50),
                         borderRadius: BorderRadius.circular(20),
@@ -117,7 +160,7 @@ class _LoginScreenState extends State<ConnexionPage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             // Titre
-                            Text(
+                            const Text(
                               'Connexion',
                               style: TextStyle(
                                 fontSize: 24,
@@ -126,7 +169,8 @@ class _LoginScreenState extends State<ConnexionPage> {
                               ),
                               textAlign: TextAlign.center,
                             ),
-                            SizedBox(height: 30),
+
+                            const SizedBox(height: 30),
 
                             // Champ Email
                             Container(
@@ -140,20 +184,34 @@ class _LoginScreenState extends State<ConnexionPage> {
                                 decoration: InputDecoration(
                                   labelText: 'Email',
                                   hintStyle: TextStyle(color: Colors.grey[600]),
-                                  prefixIcon: Icon(
+                                  prefixIcon: const Icon(
                                     Icons.email,
                                     color: Colors.green,
                                   ),
                                   border: InputBorder.none,
-                                  contentPadding: EdgeInsets.symmetric(
+                                  contentPadding: const EdgeInsets.symmetric(
                                     horizontal: 20,
                                     vertical: 15,
                                   ),
                                 ),
-                                validator: (v) => v!.isEmpty ? 'Requis' : null,
                               ),
                             ),
-                            SizedBox(height: 20),
+                            if (_emailError != null)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: 8.0,
+                                  left: 20,
+                                ),
+                                child: Text(
+                                  _emailError!,
+                                  style: const TextStyle(
+                                    color: Colors.red,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+
+                            const SizedBox(height: 20),
 
                             // Champ Mot de passe
                             Container(
@@ -167,32 +225,56 @@ class _LoginScreenState extends State<ConnexionPage> {
                                 decoration: InputDecoration(
                                   labelText: 'Mot de passe',
                                   hintStyle: TextStyle(color: Colors.grey[600]),
-                                  prefixIcon: Icon(
+                                  prefixIcon: const Icon(
                                     Icons.lock,
                                     color: Colors.green,
                                   ),
                                   border: InputBorder.none,
-                                  contentPadding: EdgeInsets.symmetric(
+                                  contentPadding: const EdgeInsets.symmetric(
                                     horizontal: 20,
                                     vertical: 15,
                                   ),
                                 ),
                                 obscureText: true,
-                                validator: (v) => v!.isEmpty ? 'Requis' : null,
                               ),
                             ),
-                            SizedBox(height: 30),
+                            if (_passwordError != null)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: 8.0,
+                                  left: 20,
+                                ),
+                                child: Text(
+                                  _passwordError!,
+                                  style: const TextStyle(
+                                    color: Colors.red,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+
+                            const SizedBox(height: 30),
 
                             // Bouton Se connecter
                             _isLoading
-                                ? Center(
+                                ? const Center(
                                   child: CircularProgressIndicator(
                                     color: Colors.green,
                                   ),
                                 )
                                 : ElevatedButton(
                                   onPressed: _performLogin,
-                                  child: Text(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.green,
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 15,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(25),
+                                    ),
+                                    elevation: 3,
+                                  ),
+                                  child: const Text(
                                     'Se connecter',
                                     style: TextStyle(
                                       fontSize: 18,
@@ -200,35 +282,43 @@ class _LoginScreenState extends State<ConnexionPage> {
                                       color: Colors.white,
                                     ),
                                   ),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.green,
-                                    padding: EdgeInsets.symmetric(vertical: 15),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(25),
-                                    ),
-                                    elevation: 3,
-                                  ),
                                 ),
-                            SizedBox(height: 20),
 
-                            // Bouton de navigation vers l'inscription
-                            TextButton(
-                              onPressed: () {
-                                Navigator.pushReplacement(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder:
-                                        (context) => const InscriptionPage(),
+                            const SizedBox(height: 20),
+
+                            // Texte "Vous n'avez pas de compte ?" et bouton "S'inscrire"
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Text(
+                                  "Vous n'avez pas de compte ?",
+                                  style: TextStyle(
+                                    color: Colors.black87,
+                                    fontSize: 10,
                                   ),
-                                );
-                              },
-                              child: Text(
-                                "Pas de compte ? S'inscrire",
-                                style: TextStyle(
-                                  color: Colors.black,
-                                  fontSize: 16,
                                 ),
-                              ),
+                                const SizedBox(width: 5),
+                                TextButton(
+                                  onPressed: () {
+                                    Navigator.pushReplacement(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder:
+                                            (context) =>
+                                                const InscriptionPage(),
+                                      ),
+                                    );
+                                  },
+                                  child: const Text(
+                                    "S'inscrire",
+                                    style: TextStyle(
+                                      color: Colors.green,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),

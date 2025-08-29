@@ -1,6 +1,6 @@
 # wellbeing
 
-A new Flutter project.
+Suivi nutritionnel par IA
 
 ## Getting Started
 

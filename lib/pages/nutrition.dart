@@ -42,6 +42,19 @@ class _NutritionPageState extends State<NutritionPage>
 
   final TextEditingController _heightController = TextEditingController();
   final TextEditingController _weightController = TextEditingController();
+  final TextEditingController _startFastingController = TextEditingController();
+  final TextEditingController _endFastingController = TextEditingController();
+
+  // Variables pour la logique multi-étapes
+  int currentStep = 0;
+  final int totalSteps = 4;
+
+  // Données du formulaire
+  List<String> selectedPreferences = [];
+  String? selectedFastingType;
+  TimeOfDay? startFastingTime;
+  TimeOfDay? endFastingTime;
+  Map<String, dynamic> nutritionResults = {};
 
   Map<String, dynamic> nutritionData = {
     'calories': {'current': 0.0, 'target': 2000, 'unit': 'kcal'},
@@ -177,53 +190,99 @@ class _NutritionPageState extends State<NutritionPage>
     _updateNutritionSummary();
   }
 
+  // Méthodes pour la navigation entre les étapes
+  void _nextStep() {
+    if (currentStep < totalSteps - 1) {
+      setState(() {
+        currentStep++;
+      });
+    }
+  }
+
+  void _previousStep() {
+    if (currentStep > 0) {
+      setState(() {
+        currentStep--;
+      });
+    }
+  }
+
+  void _calculateNutritionPlan() async {
+    // Simuler le calcul basé sur les données collectées
+    await Future.delayed(const Duration(seconds: 2));
+
+    setState(() {
+      nutritionResults = {
+        'preferences': selectedPreferences,
+        'fasting_type': selectedFastingType,
+        'start_fasting': startFastingTime?.format(context),
+        'end_fasting': endFastingTime?.format(context),
+        'bmi': _calculateBMI(),
+        'recommended_calories': _getRecommendedCalories(),
+        'meal_plan': _generateMealPlan(),
+      };
+    });
+  }
+
+  int _getRecommendedCalories() {
+    double bmi = _calculateBMI();
+    int baseCalories = 2000;
+
+    if (bmi < 18.5) {
+      baseCalories += 300; // Augmenter pour prendre du poids
+    } else if (bmi > 25) {
+      baseCalories -= 300; // Réduire pour perdre du poids
+    }
+
+    return baseCalories;
+  }
+
+  List<Map<String, String>> _generateMealPlan() {
+    // Plan de repas basé sur les préférences
+    List<Map<String, String>> meals = [
+      {'name': 'Petit-déjeuner équilibré', 'calories': '400'},
+      {'name': 'Déjeuner nutritif', 'calories': '600'},
+      {'name': 'Collation saine', 'calories': '200'},
+      {'name': 'Dîner léger', 'calories': '500'},
+    ];
+
+    // Adapter selon les préférences
+    if (selectedPreferences.contains('végétarien')) {
+      meals =
+          meals
+              .map((meal) => {...meal, 'name': '${meal['name']} (végétarien)'})
+              .toList();
+    }
+
+    return meals;
+  }
+
   @override
   void dispose() {
     _fadeController.dispose();
     _slideController.dispose();
     _heightController.dispose();
     _weightController.dispose();
+    _startFastingController.dispose();
+    _endFastingController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.indigo.shade50, // Fond légèrement coloré
+      backgroundColor: Colors.indigo.shade50,
       body: SafeArea(
         child: FadeTransition(
           opacity: _fadeAnimation,
           child: SlideTransition(
             position: _slideAnimation,
-            child: CustomScrollView(
-              physics: const BouncingScrollPhysics(),
-              slivers: [
-                SliverAppBar(
-                  expandedHeight: 150.0,
-                  backgroundColor: Colors.transparent,
-                  elevation: 0,
-                  pinned: true,
-                  flexibleSpace: FlexibleSpaceBar(
-                    titlePadding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 10,
-                    ),
-                    title: _buildModernHeader(),
-                    background: Container(color: Colors.transparent),
-                  ),
-                ),
-                SliverList(
-                  delegate: SliverChildListDelegate([
-                    const SizedBox(height: 20),
-                    if (adoptedMenu != null) _buildAdoptedMenuBanner(),
-                    _buildNutritionSummary(),
-                    const SizedBox(height: 30),
-                    _buildBMICard(),
-                    const SizedBox(height: 30),
-                    _buildMealsSection(),
-                    const SizedBox(height: 100),
-                  ]),
-                ),
+            child: Column(
+              children: [
+                _buildAppBar(),
+                _buildProgressIndicator(),
+                Expanded(child: _buildCurrentStep()),
+                _buildNavigationButtons(),
               ],
             ),
           ),
@@ -236,204 +295,584 @@ class _NutritionPageState extends State<NutritionPage>
     );
   }
 
-  Widget _buildModernHeader() {
-    return Row(
-      children: [
-        Image.asset(
-          'assets/logo.png',
-          width: 40,
-          height: 40,
-          errorBuilder:
-              (context, error, stackTrace) => Icon(
-                Icons.health_and_safety,
-                color: Colors.indigo.shade800,
-                size: 32,
-              ),
-        ),
-        const SizedBox(width: 12),
-        Text(
-          'WellBeing',
-          style: TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-            color: Colors.indigo.shade900,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildAdoptedMenuBanner() {
+  Widget _buildAppBar() {
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Colors.indigo, Colors.purple.shade400],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.indigo.withOpacity(0.2),
-            blurRadius: 10,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
+      padding: const EdgeInsets.all(20),
       child: Row(
         children: [
-          const Icon(Icons.check_circle_outline, color: Colors.white, size: 28),
-          const SizedBox(width: 15),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Menu du jour adopté :',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                    fontSize: 16,
-                  ),
+          Image.asset(
+            'assets/logo.png',
+            width: 40,
+            height: 40,
+            errorBuilder:
+                (context, error, stackTrace) => Icon(
+                  Icons.health_and_safety,
+                  color: Colors.indigo.shade800,
+                  size: 32,
                 ),
-                Text(
-                  adoptedMenu!['title'],
-                  style: TextStyle(color: Colors.white.withOpacity(0.9)),
-                ),
-              ],
-            ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNutritionSummary() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+          const SizedBox(width: 12),
           Text(
-            'Résumé Nutritionnel',
+            'Analyse nutritionnelle grâce à l\'IA',
             style: TextStyle(
-              fontSize: 22,
+              fontSize: 20,
               fontWeight: FontWeight.bold,
               color: Colors.indigo.shade900,
             ),
           ),
-          const SizedBox(height: 16),
-          GridView.count(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisCount: 2,
-            crossAxisSpacing: 16,
-            mainAxisSpacing: 16,
-            childAspectRatio: 1.3,
-            children: [
-              _buildEnhancedNutrientCard(
-                'Calories',
-                nutritionData['calories'],
-                Colors.blue.shade400,
-                Icons.local_fire_department,
-              ),
-              _buildEnhancedNutrientCard(
-                'Protéines',
-                nutritionData['proteins'],
-                Colors.purple.shade400,
-                Icons.fitness_center,
-              ),
-              _buildEnhancedNutrientCard(
-                'Glucides',
-                nutritionData['carbs'],
-                Colors.pink.shade400,
-                Icons.grain,
-              ),
-              _buildEnhancedNutrientCard(
-                'Lipides',
-                nutritionData['fats'],
-                Colors.teal.shade400,
-                Icons.opacity,
-              ),
-            ],
-          ),
         ],
       ),
     );
   }
 
-  Widget _buildEnhancedNutrientCard(
-    String name,
-    Map<String, dynamic> data,
-    Color color,
-    IconData icon,
-  ) {
-    double percentage =
-        data['target'] > 0
-            ? (data['current'] / data['target']).clamp(0.0, 1.0)
-            : 0.0;
+  Widget _buildProgressIndicator() {
     return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.indigo.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: List.generate(totalSteps, (index) {
+          return Container(
+            width: (MediaQuery.of(context).size.width - 60) / totalSteps - 10,
+            height: 6,
+            decoration: BoxDecoration(
+              color:
+                  index <= currentStep ? Colors.indigo : Colors.indigo.shade100,
+              borderRadius: BorderRadius.circular(3),
+            ),
+          );
+        }),
       ),
+    );
+  }
+
+  Widget _buildCurrentStep() {
+    switch (currentStep) {
+      case 0:
+        return _buildPreferencesStep();
+      case 1:
+        return _buildFastingStep();
+      case 2:
+        return _buildBMIStep();
+      case 3:
+        return _buildResultsStep();
+      default:
+        return _buildPreferencesStep();
+    }
+  }
+
+  Widget _buildPreferencesStep() {
+    List<Map<String, dynamic>> preferences = [
+      {'value': 'végétarien', 'label': 'Végétarien', 'icon': Icons.eco},
+      {'value': 'sans gluten', 'label': 'Sans gluten', 'icon': Icons.grain},
+      {
+        'value': 'sans arachides',
+        'label': 'Sans arachides',
+        'icon': Icons.warning,
+      },
+      {'value': 'sans porc', 'label': 'Sans porc', 'icon': Icons.block},
+    ];
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: color.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, color: color, size: 20),
-              ),
-              Text(
-                '${(percentage * 100).toInt()}%',
-                style: TextStyle(fontWeight: FontWeight.bold, color: color),
-              ),
-            ],
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                name,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.indigo.shade900,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '${data['current'].toStringAsFixed(0)} / ${data['target']} ${data['unit']}',
-                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-              ),
-            ],
-          ),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: LinearProgressIndicator(
-              value: percentage,
-              backgroundColor: color.withOpacity(0.1),
-              valueColor: AlwaysStoppedAnimation<Color>(color),
-              minHeight: 6,
+          Text(
+            'Préférences alimentaires',
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: Colors.indigo.shade900,
             ),
           ),
+          const SizedBox(height: 8),
+          Text(
+            'Sélectionnez vos préférences alimentaires',
+            style: TextStyle(fontSize: 16, color: Colors.indigo.shade600),
+          ),
+          const SizedBox(height: 30),
+          ...preferences
+              .map(
+                (pref) => Container(
+                  margin: const EdgeInsets.only(bottom: 15),
+                  child: CheckboxListTile(
+                    value: selectedPreferences.contains(pref['value']),
+                    onChanged: (bool? value) {
+                      setState(() {
+                        if (value == true) {
+                          selectedPreferences.add(pref['value']);
+                        } else {
+                          selectedPreferences.remove(pref['value']);
+                        }
+                      });
+                    },
+                    title: Row(
+                      children: [
+                        Icon(pref['icon'], color: Colors.indigo),
+                        const SizedBox(width: 12),
+                        Text(pref['label']),
+                      ],
+                    ),
+                    activeColor: Colors.indigo,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    tileColor: Colors.white,
+                  ),
+                ),
+              )
+              .toList(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFastingStep() {
+    List<Map<String, dynamic>> fastingOptions = [
+      {
+        'value': 'quotidien',
+        'label': 'Quotidien (40 jours)',
+        'icon': Icons.calendar_today,
+      },
+      {
+        'value': '1x_semaine',
+        'label': '1x par semaine',
+        'icon': Icons.calendar_view_week,
+      },
+      {
+        'value': '2x_semaine',
+        'label': '2x par semaine',
+        'icon': Icons.calendar_view_month,
+      },
+    ];
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Programme de jeûne',
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: Colors.indigo.shade900,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Veuillez choisir votre type de jeûne',
+            style: TextStyle(fontSize: 16, color: Colors.indigo.shade600),
+          ),
+          const SizedBox(height: 30),
+          ...fastingOptions
+              .map(
+                (option) => Container(
+                  margin: const EdgeInsets.only(bottom: 15),
+                  child: RadioListTile<String>(
+                    value: option['value'],
+                    groupValue: selectedFastingType,
+                    onChanged: (String? value) {
+                      setState(() {
+                        selectedFastingType = value;
+                      });
+                    },
+                    title: Row(
+                      children: [
+                        Icon(option['icon'], color: Colors.indigo),
+                        const SizedBox(width: 12),
+                        Text(option['label']),
+                      ],
+                    ),
+                    activeColor: Colors.indigo,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    tileColor: Colors.white,
+                  ),
+                ),
+              )
+              .toList(),
+          const SizedBox(height: 30),
+          if (selectedFastingType != null) ...[
+            Text(
+              'Horaires de jeûne',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: Colors.indigo.shade800,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: () async {
+                      final TimeOfDay? picked = await showTimePicker(
+                        context: context,
+                        initialTime: startFastingTime ?? TimeOfDay.now(),
+                      );
+                      if (picked != null) {
+                        setState(() {
+                          startFastingTime = picked;
+                        });
+                      }
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(15),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.indigo.shade200),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.play_arrow, color: Colors.indigo),
+                              const SizedBox(width: 8),
+                              Text('Début du jeûne'),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            startFastingTime?.format(context) ?? 'Non défini',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color:
+                                  startFastingTime != null
+                                      ? Colors.indigo.shade700
+                                      : Colors.grey,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 15),
+                Expanded(
+                  child: InkWell(
+                    onTap: () async {
+                      final TimeOfDay? picked = await showTimePicker(
+                        context: context,
+                        initialTime: endFastingTime ?? TimeOfDay.now(),
+                      );
+                      if (picked != null) {
+                        setState(() {
+                          endFastingTime = picked;
+                        });
+                      }
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(15),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.indigo.shade200),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.stop, color: Colors.indigo),
+                              const SizedBox(width: 8),
+                              Text('Fin du jeûne'),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            endFastingTime?.format(context) ?? 'Non défini',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color:
+                                  endFastingTime != null
+                                      ? Colors.indigo.shade700
+                                      : Colors.grey,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBMIStep() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Vos métriques',
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: Colors.indigo.shade900,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Renseignez votre poids et votre taille',
+            style: TextStyle(fontSize: 16, color: Colors.indigo.shade600),
+          ),
+          const SizedBox(height: 30),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _weightController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  onChanged: (value) {
+                    setState(() {
+                      userData['weight'] =
+                          double.tryParse(value) ?? userData['weight'];
+                    });
+                  },
+                  decoration: InputDecoration(
+                    labelText: 'Poids (kg)',
+                    prefixIcon: Icon(
+                      Icons.monitor_weight_outlined,
+                      color: Colors.indigo,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: Colors.indigo),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: TextField(
+                  controller: _heightController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  onChanged: (value) {
+                    setState(() {
+                      userData['height'] =
+                          double.tryParse(value) ?? userData['height'];
+                    });
+                  },
+                  decoration: InputDecoration(
+                    labelText: 'Taille (cm)',
+                    prefixIcon: Icon(Icons.height, color: Colors.indigo),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: Colors.indigo),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 40),
+          _buildBMICard(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResultsStep() {
+    if (nutritionResults.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              'Adaptation du menu',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: Colors.indigo.shade900,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Cliquez sur le bouton ci-dessous pour adapter votre menu en fonction de vos préférences et métriques.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 16, color: Colors.indigo.shade600),
+            ),
+            const SizedBox(height: 40),
+            ElevatedButton.icon(
+              onPressed: _calculateNutritionPlan,
+              icon: const Icon(Icons.calculate, color: Colors.white),
+              label: const Text(
+                'Adapter le menu',
+                style: TextStyle(color: Colors.white, fontSize: 18),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.indigo,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 40,
+                  vertical: 16,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(25),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Votre plan nutritionnel',
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: Colors.indigo.shade900,
+            ),
+          ),
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(15),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.indigo.withOpacity(0.1),
+                  blurRadius: 10,
+                  offset: const Offset(0, 5),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Calories recommandées: ${nutritionResults['recommended_calories']} kcal/jour',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.indigo.shade700,
+                  ),
+                ),
+                const SizedBox(height: 15),
+                Text('IMC: ${nutritionResults['bmi'].toStringAsFixed(1)}'),
+                if (selectedPreferences.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text('Préférences: ${selectedPreferences.join(', ')}'),
+                ],
+                if (selectedFastingType != null) ...[
+                  const SizedBox(height: 10),
+                  Text('Type de jeûne: $selectedFastingType'),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Plan de repas suggéré',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: Colors.indigo.shade800,
+            ),
+          ),
+          const SizedBox(height: 15),
+          ...((nutritionResults['meal_plan'] as List<Map<String, String>>?) ??
+                  [])
+              .map(
+                (meal) => Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(15),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.indigo.shade100),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.restaurant_menu, color: Colors.indigo),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          meal['name']!,
+                          style: const TextStyle(fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                      Text(
+                        '${meal['calories']} kcal',
+                        style: TextStyle(
+                          color: Colors.indigo.shade600,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+              .toList(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNavigationButtons() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          if (currentStep > 0)
+            ElevatedButton(
+              onPressed: _previousStep,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.grey.shade300,
+                foregroundColor: Colors.grey.shade700,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+              ),
+              child: const Text('Précédent'),
+            )
+          else
+            const SizedBox.shrink(),
+          if (currentStep < totalSteps - 1)
+            ElevatedButton(
+              onPressed: _nextStep,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.indigo,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+              ),
+              child: const Text('Suivant'),
+            )
+          else
+            const SizedBox.shrink(),
         ],
       ),
     );
@@ -447,7 +886,6 @@ class _NutritionPageState extends State<NutritionPage>
     double bmiPosition = ((bmi.clamp(15, 40) - 15) / (40 - 15)).clamp(0.0, 1.0);
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 20),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -463,23 +901,13 @@ class _NutritionPageState extends State<NutritionPage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Votre IMC',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.indigo.shade900,
-                ),
-              ),
-              IconButton(
-                onPressed: _showEditBMIDialog,
-                icon: Icon(Icons.edit_note, color: Colors.grey[600]),
-                tooltip: 'Modifier poids et taille',
-              ),
-            ],
+          Text(
+            'Votre IMC',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: Colors.indigo.shade900,
+            ),
           ),
           const SizedBox(height: 16),
           Row(
@@ -578,168 +1006,6 @@ class _NutritionPageState extends State<NutritionPage>
                 ),
               ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showEditBMIDialog() {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: const Text('Mettre à jour vos données'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: _weightController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: 'Poids (kg)',
-                  prefixIcon: const Icon(Icons.monitor_weight_outlined),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _heightController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: 'Taille (cm)',
-                  prefixIcon: const Icon(Icons.height),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Annuler'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                setState(() {
-                  userData['weight'] =
-                      double.tryParse(_weightController.text) ??
-                      userData['weight'];
-                  userData['height'] =
-                      double.tryParse(_heightController.text) ??
-                      userData['height'];
-                });
-                Navigator.of(context).pop();
-              },
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.indigo),
-              child: const Text(
-                'Enregistrer',
-                style: TextStyle(color: Colors.white),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildMealsSection() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Repas du jour',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: Colors.indigo.shade900,
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (todayMeals.isEmpty)
-            const Text("Aucun repas planifié.")
-          else
-            ListView.separated(
-              itemCount: todayMeals.length,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              separatorBuilder: (context, index) => const SizedBox(height: 12),
-              itemBuilder:
-                  (context, index) => _buildMealCard(todayMeals[index]),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMealCard(Map<String, dynamic> meal) {
-    Color mealColor = (meal['color'] ?? Colors.indigo) as Color;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.indigo.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: mealColor.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Icon(meal['icon'], color: mealColor, size: 28),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  meal['name'],
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    color: Colors.indigo.shade900,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${(meal['calories'] as num).toInt()} kcal',
-                  style: TextStyle(color: Colors.grey[600], fontSize: 13),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: Icon(
-              meal['completed']
-                  ? Icons.check_circle
-                  : Icons.radio_button_unchecked,
-              color: meal['completed'] ? Colors.indigo : Colors.grey.shade300,
-              size: 28,
-            ),
-            onPressed: () => _markMealAsCompleted(meal),
           ),
         ],
       ),

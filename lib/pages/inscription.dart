@@ -211,7 +211,7 @@ class _RegisterScreenState extends State<InscriptionPage> {
                       padding: EdgeInsets.symmetric(horizontal: 20),
                       child: Container(
                         padding: EdgeInsets.all(20),
-                        margin: EdgeInsets.all(20),
+                        margin: EdgeInsets.all(5),
                         decoration: BoxDecoration(
                           color: Colors.white.withOpacity(0.50),
                           borderRadius: BorderRadius.circular(20),
@@ -506,7 +506,7 @@ class _RegisterScreenState extends State<InscriptionPage> {
                                       "Se connecter",
                                       style: TextStyle(
                                         color: Colors.green,
-                                        fontSize: 16,
+                                        fontSize: 14,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),

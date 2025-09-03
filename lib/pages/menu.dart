@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import '../widgets/navigation.dart';
 import '../pages/nutrition.dart';
+import '../pages/paiement.dart';
 import '../services/gemini_service.dart';
 import 'dart:convert';
 
@@ -388,7 +389,21 @@ class _MenuPageState extends State<MenuPage> with TickerProviderStateMixin {
           color: Colors.transparent,
           child: InkWell(
             borderRadius: BorderRadius.circular(25),
-            onTap: _showGenerateMenuDialog,
+            onTap: () async {
+              // <-- 1. Rendre la fonction asynchrone avec "async"
+              // 2. Attendre le résultat (true/false) de la page de paiement
+              final paymentSuccess = await Navigator.push<bool>(
+                context,
+                MaterialPageRoute(builder: (context) => const PagePaiement()),
+              );
+
+              // 3. Vérifier si le paiement a réussi avant de continuer
+              // L'ajout de "mounted" est une bonne pratique pour éviter les erreurs
+              if (paymentSuccess == true && mounted) {
+                // Si le paiement est OK, on lance la boîte de dialogue
+                _showGenerateMenuDialog();
+              }
+            },
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 18),
               child: Row(

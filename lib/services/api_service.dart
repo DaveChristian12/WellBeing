@@ -143,4 +143,21 @@ class ApiService {
       throw Exception(data['message'] ?? 'Erreur génération menu');
     }
   }
+
+  // --- GÉNÉRER RECETTES ---
+  Future<Map<String, dynamic>> generateRecettes(List<String> plats) async {
+    final url = Uri.parse('$_baseUrl/recettes');
+    final response = await http.post(
+      url,
+      headers: {"Content-Type": "application/json"},
+      body: json.encode({'plats': plats}),
+    );
+
+    final data = json.decode(response.body);
+    if (response.statusCode == 200) {
+      return data;
+    } else {
+      throw Exception(data['message'] ?? 'Erreur génération recettes');
+    }
+  }
 }

@@ -1,4 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:path_provider/path_provider.dart';
+import 'dart:io';
+import 'package:open_file/open_file.dart';
 import '../widgets/navigation.dart';
 
 // CustomPainter pour le triangle de l'IMC
@@ -37,23 +44,29 @@ class _NutritionPageState extends State<NutritionPage>
     with TickerProviderStateMixin {
   late AnimationController _fadeController;
   late AnimationController _slideController;
+  late AnimationController _stepTransitionController;
   late Animation<double> _fadeAnimation;
   late Animation<Offset> _slideAnimation;
+  late Animation<double> _stepOpacityAnimation;
+  late Animation<Offset> _stepSlideAnimation;
 
   final TextEditingController _heightController = TextEditingController();
   final TextEditingController _weightController = TextEditingController();
-  final TextEditingController _startFastingController = TextEditingController();
-  final TextEditingController _endFastingController = TextEditingController();
 
   // Variables pour la logique multi-étapes
   int currentStep = 0;
   final int totalSteps = 4;
+  bool isLoading = false;
 
-  // Données du formulaire
-  List<String> selectedPreferences = [];
-  String? selectedFastingType;
-  TimeOfDay? startFastingTime;
-  TimeOfDay? endFastingTime;
+  Map<String, dynamic> formData = {
+    'preferences': <String>[],
+    'fasting_type': null,
+    'start_fasting': null,
+    'end_fasting': null,
+    'weight': 70.0,
+    'height': 175.0,
+  };
+
   Map<String, dynamic> nutritionResults = {};
 
   Map<String, dynamic> nutritionData = {
@@ -63,51 +76,77 @@ class _NutritionPageState extends State<NutritionPage>
     'fats': {'current': 0.0, 'target': 70, 'unit': 'g'},
   };
 
-  Map<String, dynamic> userData = {'height': 175.0, 'weight': 70.0};
   List<Map<String, dynamic>> todayMeals = [];
   Map<String, dynamic>? adoptedMenu;
+
+  List<Map<String, dynamic>> recipes =
+      []; // Nouvelle variable pour stocker les recettes
 
   @override
   void initState() {
     super.initState();
     _initializeAnimations();
-    _heightController.text = userData['height'].toString();
-    _weightController.text = userData['weight'].toString();
-
-    adoptedMenu = widget.adoptedMenu;
-    if (adoptedMenu != null) {
-      _integrateAdoptedMenu(adoptedMenu!);
-    } else {
-      _loadDefaultMeals();
-    }
-    _updateNutritionSummary();
+    _initializeData();
+    recipes = []; // Initialiser la liste des recettes
   }
 
   void _initializeAnimations() {
     _fadeController = AnimationController(
-      duration: const Duration(milliseconds: 800),
+      duration: const Duration(milliseconds: 600),
       vsync: this,
     );
     _slideController = AnimationController(
-      duration: const Duration(milliseconds: 1000),
+      duration: const Duration(milliseconds: 800),
       vsync: this,
     );
+    _stepTransitionController = AnimationController(
+      duration: const Duration(milliseconds: 500),
+      vsync: this,
+    );
+
     _fadeAnimation = CurvedAnimation(
       parent: _fadeController,
       curve: Curves.easeInOut,
     );
     _slideAnimation = Tween<Offset>(
-      begin: const Offset(0, 0.1),
+      begin: const Offset(0, 0.05),
       end: Offset.zero,
     ).animate(
       CurvedAnimation(parent: _slideController, curve: Curves.easeOutCubic),
     );
-    _fadeController.forward();
-    _slideController.forward();
+
+    _stepOpacityAnimation = CurvedAnimation(
+      parent: _stepTransitionController,
+      curve: Curves.easeInOut,
+    );
+    _stepSlideAnimation = Tween<Offset>(
+      begin: const Offset(0.3, 0),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _stepTransitionController,
+        curve: Curves.easeOutCubic,
+      ),
+    );
+
+    // Démarrer les animations d'entrée
+    Future.delayed(const Duration(milliseconds: 100), () {
+      _fadeController.forward();
+      _slideController.forward();
+      _stepTransitionController.forward();
+    });
   }
 
-  void _loadDefaultMeals() {
-    // Repas par défaut si aucun menu n'est adopté
+  void _initializeData() {
+    // Initialiser les contrôleurs avec les valeurs par défaut
+    _heightController.text = formData['height'].toString();
+    _weightController.text = formData['weight'].toString();
+
+    // Gérer le menu adopté si présent
+    adoptedMenu = widget.adoptedMenu;
+    if (adoptedMenu != null) {
+      _integrateAdoptedMenu(adoptedMenu!);
+    }
   }
 
   void _integrateAdoptedMenu(Map<String, dynamic> menu) {
@@ -139,28 +178,10 @@ class _NutritionPageState extends State<NutritionPage>
     });
   }
 
-  void _updateNutritionSummary() {
-    double totalCalories = 0, totalProteins = 0, totalCarbs = 0, totalFats = 0;
-    for (var meal in todayMeals) {
-      if (meal['completed']) {
-        totalCalories += meal['calories'];
-        totalProteins += meal['proteins'];
-        totalCarbs += meal['carbs'];
-        totalFats += meal['fats'];
-      }
-    }
-    setState(() {
-      nutritionData['calories']['current'] = totalCalories;
-      nutritionData['proteins']['current'] = totalProteins;
-      nutritionData['carbs']['current'] = totalCarbs;
-      nutritionData['fats']['current'] = totalFats;
-    });
-  }
-
   double _calculateBMI() {
-    if (userData['height'] <= 0) return 0;
-    double h = userData['height'] / 100;
-    return userData['weight'] / (h * h);
+    if (formData['height'] <= 0) return 0;
+    double h = formData['height'] / 100;
+    return formData['weight'] / (h * h);
   }
 
   String _getBMICategory(double bmi) {
@@ -171,9 +192,9 @@ class _NutritionPageState extends State<NutritionPage>
   }
 
   Color _getBMIColor(double bmi) {
-    if (bmi < 18.5) return Colors.blue.shade300;
-    if (bmi < 25) return Colors.indigo.shade300;
-    if (bmi < 30) return Colors.purple.shade300;
+    if (bmi < 18.5) return Colors.blue.shade400;
+    if (bmi < 25) return Colors.indigo.shade400;
+    if (bmi < 30) return Colors.purple.shade400;
     return Colors.red.shade400;
   }
 
@@ -185,86 +206,267 @@ class _NutritionPageState extends State<NutritionPage>
     return 'Un suivi médical et une activité physique sont recommandés.';
   }
 
-  void _markMealAsCompleted(Map<String, dynamic> meal) {
-    setState(() => meal['completed'] = !meal['completed']);
-    _updateNutritionSummary();
-  }
-
-  // Méthodes pour la navigation entre les étapes
+  // Méthodes pour la navigation avec animations
   void _nextStep() {
     if (currentStep < totalSteps - 1) {
+      _stepTransitionController.reset();
       setState(() {
         currentStep++;
       });
+      _stepTransitionController.forward();
     }
   }
 
   void _previousStep() {
     if (currentStep > 0) {
+      _stepTransitionController.reset();
       setState(() {
         currentStep--;
       });
+      _stepTransitionController.forward();
     }
   }
 
-  void _calculateNutritionPlan() async {
-    // Simuler le calcul basé sur les données collectées
+  // Adaptation du menu selon les données collectées - comme dans le HTML
+  Future<void> _adaptMenu() async {
+    setState(() {
+      isLoading = true;
+    });
+
+    // Simuler l'appel API avec les données collectées
     await Future.delayed(const Duration(seconds: 2));
+
+    double bmi = _calculateBMI();
+    int recommendedCalories = _calculateRecommendedCalories(bmi);
+    List<Map<String, String>> mealSuggestions = _generatePersonalizedMeals();
+
+    // Préparer la liste des plats pour l'API
+    List<String> plats = mealSuggestions.map((meal) => meal['name']!).toList();
+
+    // Appeler l'API /recettes
+    try {
+      final response = await http.post(
+        Uri.parse(
+          'https://app-web-wellbeing-3.onrender.com/recettes',
+        ), // Remplacez par l'URL de votre backend
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'plats': plats}),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['success']) {
+          setState(() {
+            recipes = List<Map<String, dynamic>>.from(data['recettes']);
+          });
+        }
+      } else {
+        print('Erreur HTTP: ${response.statusCode}');
+        setState(() {
+          recipes =
+              plats
+                  .map(
+                    (plat) => {
+                      'name': plat,
+                      'recette':
+                          'Erreur: Impossible de récupérer les recettes.',
+                      'temps_preparation': 'N/A',
+                      'temps_cuisson': 'N/A',
+                      'difficulte': 'N/A',
+                      'conseils': '',
+                    },
+                  )
+                  .toList();
+        });
+      }
+    } catch (e) {
+      print('Exception lors de l\'appel API: $e');
+      setState(() {
+        recipes =
+            plats
+                .map(
+                  (plat) => {
+                    'name': plat,
+                    'recette': 'Erreur: Connexion au serveur échouée.',
+                    'temps_preparation': 'N/A',
+                    'temps_cuisson': 'N/A',
+                    'difficulte': 'N/A',
+                    'conseils': '',
+                  },
+                )
+                .toList();
+      });
+    }
 
     setState(() {
       nutritionResults = {
-        'preferences': selectedPreferences,
-        'fasting_type': selectedFastingType,
-        'start_fasting': startFastingTime?.format(context),
-        'end_fasting': endFastingTime?.format(context),
-        'bmi': _calculateBMI(),
-        'recommended_calories': _getRecommendedCalories(),
-        'meal_plan': _generateMealPlan(),
+        'success': true,
+        'user_data': {
+          'preferences': formData['preferences'],
+          'fasting_type': formData['fasting_type'],
+          'start_fasting': formData['start_fasting']?.format(context),
+          'end_fasting': formData['end_fasting']?.format(context),
+          'weight': formData['weight'],
+          'height': formData['height'],
+          'bmi': bmi,
+        },
+        'nutrition_plan': {
+          'daily_calories': recommendedCalories,
+          'protein_target': (recommendedCalories * 0.15 / 4).round(),
+          'carbs_target': (recommendedCalories * 0.55 / 4).round(),
+          'fats_target': (recommendedCalories * 0.30 / 9).round(),
+        },
+        'meal_suggestions': mealSuggestions,
+        'recommendations': _generateRecommendations(bmi),
       };
+      isLoading = false;
     });
   }
 
-  int _getRecommendedCalories() {
-    double bmi = _calculateBMI();
+  int _calculateRecommendedCalories(double bmi) {
     int baseCalories = 2000;
 
+    // Ajustement selon l'IMC
     if (bmi < 18.5) {
       baseCalories += 300; // Augmenter pour prendre du poids
     } else if (bmi > 25) {
       baseCalories -= 300; // Réduire pour perdre du poids
     }
 
+    // Ajustement selon le type de jeûne
+    if (formData['fasting_type'] == 'quotidien') {
+      baseCalories -= 200; // Réduction pour jeûne quotidien
+    }
+
     return baseCalories;
   }
 
-  List<Map<String, String>> _generateMealPlan() {
-    // Plan de repas basé sur les préférences
+  List<Map<String, String>> _generatePersonalizedMeals() {
     List<Map<String, String>> meals = [
-      {'name': 'Petit-déjeuner équilibré', 'calories': '400'},
-      {'name': 'Déjeuner nutritif', 'calories': '600'},
-      {'name': 'Collation saine', 'calories': '200'},
-      {'name': 'Dîner léger', 'calories': '500'},
+      {'name': 'Petit-déjeuner équilibré', 'calories': '400', 'time': '07:00'},
+      {'name': 'Déjeuner nutritif', 'calories': '600', 'time': '12:30'},
+      {'name': 'Collation saine', 'calories': '200', 'time': '16:00'},
+      {'name': 'Dîner léger', 'calories': '500', 'time': '19:30'},
     ];
 
     // Adapter selon les préférences
-    if (selectedPreferences.contains('végétarien')) {
+    List<String> preferences = List<String>.from(formData['preferences']);
+
+    if (preferences.contains('végétarien')) {
       meals =
           meals
               .map((meal) => {...meal, 'name': '${meal['name']} (végétarien)'})
               .toList();
     }
 
+    if (preferences.contains('sans gluten')) {
+      meals =
+          meals
+              .map((meal) => {...meal, 'name': '${meal['name']} (sans gluten)'})
+              .toList();
+    }
+
     return meals;
+  }
+
+  List<String> _generateRecommendations(double bmi) {
+    List<String> recommendations = [];
+
+    if (bmi < 18.5) {
+      recommendations.addAll([
+        'Augmentez votre apport calorique progressivement',
+        'Consultez un nutritionniste pour un suivi personnalisé',
+        'Privilégiez les aliments riches en nutriments',
+      ]);
+    } else if (bmi > 25) {
+      recommendations.addAll([
+        'Réduisez les portions et privilégiez les légumes',
+        'Augmentez votre activité physique',
+        'Évitez les aliments ultra-transformés',
+      ]);
+    } else {
+      recommendations.addAll([
+        'Maintenez vos habitudes alimentaires actuelles',
+        'Continuez une activité physique régulière',
+        'Hydratez-vous suffisamment',
+      ]);
+    }
+
+    // Ajout selon les préférences de jeûne
+    if (formData['fasting_type'] != null) {
+      recommendations.add(
+        'Respectez vos horaires de jeûne pour des résultats optimaux',
+      );
+    }
+
+    return recommendations;
+  }
+
+  Future<void> _generatePDF() async {
+    final pdf = pw.Document();
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: pw.EdgeInsets.all(16),
+        build: (pw.Context context) {
+          return [
+            pw.Header(
+              level: 0,
+              child: pw.Text(
+                'Recettes Personnalisées - WellBeing',
+                style: pw.TextStyle(
+                  fontSize: 24,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ),
+            pw.SizedBox(height: 20),
+            ...recipes
+                .map(
+                  (recipe) => pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        recipe['name'],
+                        style: pw.TextStyle(
+                          fontSize: 18,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                      pw.SizedBox(height: 10),
+                      pw.Text('Préparation: ${recipe['recette']}'),
+                      pw.Text(
+                        'Temps de préparation: ${recipe['temps_preparation']}',
+                      ),
+                      pw.Text('Temps de cuisson: ${recipe['temps_cuisson']}'),
+                      pw.Text('Difficulté: ${recipe['difficulte']}'),
+                      pw.SizedBox(height: 20),
+                    ],
+                  ),
+                )
+                .toList(),
+          ];
+        },
+      ),
+    );
+
+    // Sauvegarder le PDF
+    final directory = await getApplicationDocumentsDirectory();
+    final file = File('${directory.path}/recettes_wellbeing.pdf');
+    await file.writeAsBytes(await pdf.save());
+
+    // Ouvrir le fichier PDF
+    await OpenFile.open(file.path);
   }
 
   @override
   void dispose() {
     _fadeController.dispose();
     _slideController.dispose();
+    _stepTransitionController.dispose();
     _heightController.dispose();
     _weightController.dispose();
-    _startFastingController.dispose();
-    _endFastingController.dispose();
     super.dispose();
   }
 
@@ -281,7 +483,15 @@ class _NutritionPageState extends State<NutritionPage>
               children: [
                 _buildAppBar(),
                 _buildProgressIndicator(),
-                Expanded(child: _buildCurrentStep()),
+                Expanded(
+                  child: FadeTransition(
+                    opacity: _stepOpacityAnimation,
+                    child: SlideTransition(
+                      position: _stepSlideAnimation,
+                      child: _buildCurrentStep(),
+                    ),
+                  ),
+                ),
                 _buildNavigationButtons(),
               ],
             ),
@@ -300,24 +510,23 @@ class _NutritionPageState extends State<NutritionPage>
       padding: const EdgeInsets.all(20),
       child: Row(
         children: [
-          Image.asset(
-            'assets/logo.png',
-            width: 40,
-            height: 40,
-            errorBuilder:
-                (context, error, stackTrace) => Icon(
-                  Icons.health_and_safety,
-                  color: Colors.indigo.shade800,
-                  size: 32,
-                ),
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.indigo.shade100,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Image.asset('assets/logo.png', width: 32, height: 32),
           ),
           const SizedBox(width: 12),
-          Text(
-            'Analyse nutritionnelle grâce à l\'IA',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: Colors.indigo.shade900,
+          Expanded(
+            child: Text(
+              'Analyse nutritionnelle grâce à l\'IA',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: Colors.indigo.shade900,
+              ),
             ),
           ),
         ],
@@ -327,17 +536,33 @@ class _NutritionPageState extends State<NutritionPage>
 
   Widget _buildProgressIndicator() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: List.generate(totalSteps, (index) {
-          return Container(
-            width: (MediaQuery.of(context).size.width - 60) / totalSteps - 10,
-            height: 6,
-            decoration: BoxDecoration(
-              color:
-                  index <= currentStep ? Colors.indigo : Colors.indigo.shade100,
-              borderRadius: BorderRadius.circular(3),
+          bool isActive = index <= currentStep;
+          bool isCurrent = index == currentStep;
+
+          return Expanded(
+            child: Container(
+              margin: EdgeInsets.only(right: index == totalSteps - 1 ? 0 : 8),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 300),
+                height: 6,
+                decoration: BoxDecoration(
+                  color: isActive ? Colors.indigo : Colors.indigo.shade200,
+                  borderRadius: BorderRadius.circular(3),
+                  boxShadow:
+                      isCurrent
+                          ? [
+                            BoxShadow(
+                              color: Colors.indigo.withOpacity(0.4),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ]
+                          : null,
+                ),
+              ),
             ),
           );
         }),
@@ -367,7 +592,7 @@ class _NutritionPageState extends State<NutritionPage>
       {
         'value': 'sans arachides',
         'label': 'Sans arachides',
-        'icon': Icons.warning,
+        'icon': Icons.warning_amber,
       },
       {'value': 'sans porc', 'label': 'Sans porc', 'icon': Icons.block},
     ];
@@ -391,37 +616,87 @@ class _NutritionPageState extends State<NutritionPage>
             style: TextStyle(fontSize: 16, color: Colors.indigo.shade600),
           ),
           const SizedBox(height: 30),
-          ...preferences
-              .map(
-                (pref) => Container(
-                  margin: const EdgeInsets.only(bottom: 15),
-                  child: CheckboxListTile(
-                    value: selectedPreferences.contains(pref['value']),
-                    onChanged: (bool? value) {
-                      setState(() {
-                        if (value == true) {
-                          selectedPreferences.add(pref['value']);
-                        } else {
-                          selectedPreferences.remove(pref['value']);
-                        }
-                      });
-                    },
-                    title: Row(
-                      children: [
-                        Icon(pref['icon'], color: Colors.indigo),
-                        const SizedBox(width: 12),
-                        Text(pref['label']),
-                      ],
-                    ),
-                    activeColor: Colors.indigo,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    tileColor: Colors.white,
-                  ),
-                ),
-              )
-              .toList(),
+          Center(
+            child: Column(
+              children:
+                  preferences
+                      .map(
+                        (pref) => Container(
+                          width: MediaQuery.of(context).size.width * 0.9,
+                          margin: const EdgeInsets.only(bottom: 15),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(
+                              color:
+                                  (formData['preferences'] as List<String>)
+                                          .contains(pref['value'])
+                                      ? Colors.indigo
+                                      : Colors.indigo.shade100,
+                              width: 2,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.indigo.withOpacity(0.1),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: CheckboxListTile(
+                            value: (formData['preferences'] as List<String>)
+                                .contains(pref['value']),
+                            onChanged: (bool? value) {
+                              setState(() {
+                                List<String> currentPrefs = List<String>.from(
+                                  formData['preferences'],
+                                );
+                                if (value == true) {
+                                  currentPrefs.add(pref['value']);
+                                } else {
+                                  currentPrefs.remove(pref['value']);
+                                }
+                                formData['preferences'] = currentPrefs;
+                              });
+                            },
+                            title: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.indigo.shade50,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Icon(
+                                    pref['icon'],
+                                    color: Colors.indigo,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Text(
+                                  pref['label'],
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            activeColor: Colors.indigo,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(15),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
+            ),
+          ),
         ],
       ),
     );
@@ -465,36 +740,80 @@ class _NutritionPageState extends State<NutritionPage>
             style: TextStyle(fontSize: 16, color: Colors.indigo.shade600),
           ),
           const SizedBox(height: 30),
-          ...fastingOptions
-              .map(
-                (option) => Container(
-                  margin: const EdgeInsets.only(bottom: 15),
-                  child: RadioListTile<String>(
-                    value: option['value'],
-                    groupValue: selectedFastingType,
-                    onChanged: (String? value) {
-                      setState(() {
-                        selectedFastingType = value;
-                      });
-                    },
-                    title: Row(
-                      children: [
-                        Icon(option['icon'], color: Colors.indigo),
-                        const SizedBox(width: 12),
-                        Text(option['label']),
-                      ],
-                    ),
-                    activeColor: Colors.indigo,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    tileColor: Colors.white,
-                  ),
-                ),
-              )
-              .toList(),
+          Center(
+            child: Column(
+              children:
+                  fastingOptions
+                      .map(
+                        (option) => Container(
+                          width: MediaQuery.of(context).size.width * 0.9,
+                          margin: const EdgeInsets.only(bottom: 15),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(
+                              color:
+                                  formData['fasting_type'] == option['value']
+                                      ? Colors.indigo
+                                      : Colors.indigo.shade100,
+                              width: 2,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.indigo.withOpacity(0.1),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: RadioListTile<String>(
+                            value: option['value'],
+                            groupValue: formData['fasting_type'],
+                            onChanged: (String? value) {
+                              setState(() {
+                                formData['fasting_type'] = value;
+                              });
+                            },
+                            title: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.indigo.shade50,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Icon(
+                                    option['icon'],
+                                    color: Colors.indigo,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Text(
+                                  option['label'],
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            activeColor: Colors.indigo,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(15),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
+            ),
+          ),
           const SizedBox(height: 30),
-          if (selectedFastingType != null) ...[
+          if (formData['fasting_type'] != null) ...[
             Text(
               'Horaires de jeûne',
               style: TextStyle(
@@ -504,104 +823,135 @@ class _NutritionPageState extends State<NutritionPage>
               ),
             ),
             const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: () async {
-                      final TimeOfDay? picked = await showTimePicker(
-                        context: context,
-                        initialTime: startFastingTime ?? TimeOfDay.now(),
-                      );
-                      if (picked != null) {
-                        setState(() {
-                          startFastingTime = picked;
-                        });
-                      }
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.all(15),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.indigo.shade200),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+            Center(
+              child: Container(
+                width: MediaQuery.of(context).size.width * 0.9,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: () async {
+                          final TimeOfDay? picked = await showTimePicker(
+                            context: context,
+                            initialTime:
+                                formData['start_fasting'] ?? TimeOfDay.now(),
+                          );
+                          if (picked != null) {
+                            setState(() {
+                              formData['start_fasting'] = picked;
+                            });
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(15),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.indigo.shade200),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(Icons.play_arrow, color: Colors.indigo),
-                              const SizedBox(width: 8),
-                              Text('Début du jeûne'),
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.play_arrow,
+                                    color: Colors.indigo,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Début du jeûne',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      color: Colors.indigo.shade700,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                formData['start_fasting']?.format(context) ??
+                                    'Non défini',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color:
+                                      formData['start_fasting'] != null
+                                          ? Colors.indigo.shade900
+                                          : Colors.grey,
+                                ),
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            startFastingTime?.format(context) ?? 'Non défini',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color:
-                                  startFastingTime != null
-                                      ? Colors.indigo.shade700
-                                      : Colors.grey,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 15),
-                Expanded(
-                  child: InkWell(
-                    onTap: () async {
-                      final TimeOfDay? picked = await showTimePicker(
-                        context: context,
-                        initialTime: endFastingTime ?? TimeOfDay.now(),
-                      );
-                      if (picked != null) {
-                        setState(() {
-                          endFastingTime = picked;
-                        });
-                      }
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.all(15),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.indigo.shade200),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+                    const SizedBox(width: 15),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () async {
+                          final TimeOfDay? picked = await showTimePicker(
+                            context: context,
+                            initialTime:
+                                formData['end_fasting'] ?? TimeOfDay.now(),
+                          );
+                          if (picked != null) {
+                            setState(() {
+                              formData['end_fasting'] = picked;
+                            });
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(15),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.indigo.shade200),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(Icons.stop, color: Colors.indigo),
-                              const SizedBox(width: 8),
-                              Text('Fin du jeûne'),
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.stop,
+                                    color: Colors.indigo,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Fin du jeûne',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      color: Colors.indigo.shade700,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                formData['end_fasting']?.format(context) ??
+                                    'Non défini',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color:
+                                      formData['end_fasting'] != null
+                                          ? Colors.indigo.shade900
+                                          : Colors.grey,
+                                ),
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            endFastingTime?.format(context) ?? 'Non défini',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color:
-                                  endFastingTime != null
-                                      ? Colors.indigo.shade700
-                                      : Colors.grey,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ],
         ],
@@ -629,63 +979,72 @@ class _NutritionPageState extends State<NutritionPage>
             style: TextStyle(fontSize: 16, color: Colors.indigo.shade600),
           ),
           const SizedBox(height: 30),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _weightController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+          Center(
+            child: Container(
+              width: MediaQuery.of(context).size.width * 0.9,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _weightController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      onChanged: (value) {
+                        setState(() {
+                          formData['weight'] =
+                              double.tryParse(value) ?? formData['weight'];
+                        });
+                      },
+                      decoration: InputDecoration(
+                        labelText: 'Poids (kg)',
+                        prefixIcon: Icon(
+                          Icons.monitor_weight_outlined,
+                          color: Colors.indigo,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Colors.indigo),
+                        ),
+                        filled: true,
+                        fillColor: Colors.white,
+                      ),
+                    ),
                   ),
-                  onChanged: (value) {
-                    setState(() {
-                      userData['weight'] =
-                          double.tryParse(value) ?? userData['weight'];
-                    });
-                  },
-                  decoration: InputDecoration(
-                    labelText: 'Poids (kg)',
-                    prefixIcon: Icon(
-                      Icons.monitor_weight_outlined,
-                      color: Colors.indigo,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: Colors.indigo),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: TextField(
+                      controller: _heightController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      onChanged: (value) {
+                        setState(() {
+                          formData['height'] =
+                              double.tryParse(value) ?? formData['height'];
+                        });
+                      },
+                      decoration: InputDecoration(
+                        labelText: 'Taille (cm)',
+                        prefixIcon: Icon(Icons.height, color: Colors.indigo),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Colors.indigo),
+                        ),
+                        filled: true,
+                        fillColor: Colors.white,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: TextField(
-                  controller: _heightController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  onChanged: (value) {
-                    setState(() {
-                      userData['height'] =
-                          double.tryParse(value) ?? userData['height'];
-                    });
-                  },
-                  decoration: InputDecoration(
-                    labelText: 'Taille (cm)',
-                    prefixIcon: Icon(Icons.height, color: Colors.indigo),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: Colors.indigo),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
           const SizedBox(height: 40),
           _buildBMICard(),
@@ -700,37 +1059,93 @@ class _NutritionPageState extends State<NutritionPage>
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(
-              'Adaptation du menu',
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: Colors.indigo.shade900,
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.indigo.withOpacity(0.1),
+                    blurRadius: 20,
+                    offset: const Offset(0, 5),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Cliquez sur le bouton ci-dessous pour adapter votre menu en fonction de vos préférences et métriques.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16, color: Colors.indigo.shade600),
-            ),
-            const SizedBox(height: 40),
-            ElevatedButton.icon(
-              onPressed: _calculateNutritionPlan,
-              icon: const Icon(Icons.calculate, color: Colors.white),
-              label: const Text(
-                'Adapter le menu',
-                style: TextStyle(color: Colors.white, fontSize: 18),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.indigo,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 40,
-                  vertical: 16,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(25),
-                ),
+              margin: const EdgeInsets.symmetric(horizontal: 20),
+              child: Column(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.indigo.shade50,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.restaurant_menu,
+                      color: Colors.indigo,
+                      size: 40,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Adaptation du menu',
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.indigo.shade900,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Cliquez sur le bouton ci-dessous pour adapter votre menu en fonction de vos préférences et métriques.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 16,
+                      color: Colors.indigo.shade600,
+                    ),
+                  ),
+                  const SizedBox(height: 30),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: isLoading ? null : _adaptMenu,
+                      icon:
+                          isLoading
+                              ? SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    Colors.white,
+                                  ),
+                                ),
+                              )
+                              : const Icon(
+                                Icons.auto_fix_high,
+                                color: Colors.white,
+                              ),
+                      label: Text(
+                        isLoading
+                            ? 'Adaptation en cours...'
+                            : 'Adapter le menu',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.indigo,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(25),
+                        ),
+                        elevation: 3,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -743,15 +1158,68 @@ class _NutritionPageState extends State<NutritionPage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Votre plan nutritionnel',
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: Colors.indigo.shade900,
+          // Header de succès
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Colors.indigo, Colors.purple.shade400],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.indigo.withOpacity(0.3),
+                  blurRadius: 15,
+                  offset: const Offset(0, 5),
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.check_circle,
+                    color: Colors.indigo,
+                    size: 32,
+                  ),
+                ),
+                const SizedBox(height: 15),
+                const Text(
+                  'Plan nutritionnel personnalisé',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Votre plan a été créé avec succès !',
+                  style: TextStyle(fontSize: 16, color: Colors.white70),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 30),
+
+          // Objectifs nutritionnels
+          Text(
+            'Vos objectifs quotidiens',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: Colors.indigo.shade800,
+            ),
+          ),
+          const SizedBox(height: 15),
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -766,30 +1234,52 @@ class _NutritionPageState extends State<NutritionPage>
               ],
             ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Calories recommandées: ${nutritionResults['recommended_calories']} kcal/jour',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.indigo.shade700,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _buildNutritionGoal(
+                      'Calories',
+                      '${nutritionResults['nutrition_plan']['daily_calories']}',
+                      'kcal',
+                      Colors.blue.shade400,
+                      Icons.local_fire_department,
+                    ),
+                    _buildNutritionGoal(
+                      'Protéines',
+                      '${nutritionResults['nutrition_plan']['protein_target']}',
+                      'g',
+                      Colors.purple.shade400,
+                      Icons.fitness_center,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 15),
-                Text('IMC: ${nutritionResults['bmi'].toStringAsFixed(1)}'),
-                if (selectedPreferences.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Text('Préférences: ${selectedPreferences.join(', ')}'),
-                ],
-                if (selectedFastingType != null) ...[
-                  const SizedBox(height: 10),
-                  Text('Type de jeûne: $selectedFastingType'),
-                ],
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _buildNutritionGoal(
+                      'Glucides',
+                      '${nutritionResults['nutrition_plan']['carbs_target']}',
+                      'g',
+                      Colors.pink.shade400,
+                      Icons.grain,
+                    ),
+                    _buildNutritionGoal(
+                      'Lipides',
+                      '${nutritionResults['nutrition_plan']['fats_target']}',
+                      'g',
+                      Colors.teal.shade400,
+                      Icons.opacity,
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 30),
+
+          // Plan de repas
           Text(
             'Plan de repas suggéré',
             style: TextStyle(
@@ -799,10 +1289,99 @@ class _NutritionPageState extends State<NutritionPage>
             ),
           ),
           const SizedBox(height: 15),
-          ...((nutritionResults['meal_plan'] as List<Map<String, String>>?) ??
+          ...((nutritionResults['meal_suggestions']
+                      as List<Map<String, String>>?) ??
                   [])
               .map(
                 (meal) => Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(color: Colors.indigo.shade100),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.indigo.withOpacity(0.05),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.indigo.shade50,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.restaurant_menu,
+                          color: Colors.indigo,
+                          size: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 15),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              meal['name']!,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 16,
+                              ),
+                            ),
+                            Text(
+                              meal['time']!,
+                              style: TextStyle(
+                                color: Colors.grey.shade600,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.indigo.shade50,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          '${meal['calories']} kcal',
+                          style: TextStyle(
+                            color: Colors.indigo.shade700,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+              .toList(),
+          const SizedBox(height: 30),
+
+          // Recommandations
+          Text(
+            'Recommandations personnalisées',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: Colors.indigo.shade800,
+            ),
+          ),
+          const SizedBox(height: 15),
+          ...((nutritionResults['recommendations'] as List<String>?) ?? [])
+              .map(
+                (recommendation) => Container(
                   margin: const EdgeInsets.only(bottom: 10),
                   padding: const EdgeInsets.all(15),
                   decoration: BoxDecoration(
@@ -812,19 +1391,19 @@ class _NutritionPageState extends State<NutritionPage>
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.restaurant_menu, color: Colors.indigo),
+                      Icon(
+                        Icons.lightbulb_outline,
+                        color: Colors.indigo.shade600,
+                        size: 20,
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          meal['name']!,
-                          style: const TextStyle(fontWeight: FontWeight.w500),
-                        ),
-                      ),
-                      Text(
-                        '${meal['calories']} kcal',
-                        style: TextStyle(
-                          color: Colors.indigo.shade600,
-                          fontWeight: FontWeight.w600,
+                          recommendation,
+                          style: TextStyle(
+                            color: Colors.indigo.shade800,
+                            fontSize: 14,
+                          ),
                         ),
                       ),
                     ],
@@ -832,6 +1411,230 @@ class _NutritionPageState extends State<NutritionPage>
                 ),
               )
               .toList(),
+
+          // Résumé des données utilisateur
+          const SizedBox(height: 30),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.indigo.shade50,
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: Colors.indigo.shade100),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Résumé de votre profil',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.indigo.shade800,
+                  ),
+                ),
+                const SizedBox(height: 15),
+                if ((nutritionResults['user_data']['preferences'] as List)
+                    .isNotEmpty) ...[
+                  _buildProfileItem(
+                    Icons.restaurant,
+                    'Préférences',
+                    (nutritionResults['user_data']['preferences'] as List).join(
+                      ', ',
+                    ),
+                  ),
+                ],
+                if (nutritionResults['user_data']['fasting_type'] != null) ...[
+                  _buildProfileItem(
+                    Icons.schedule,
+                    'Type de jeûne',
+                    nutritionResults['user_data']['fasting_type'],
+                  ),
+                ],
+                if (nutritionResults['user_data']['start_fasting'] != null &&
+                    nutritionResults['user_data']['end_fasting'] != null) ...[
+                  _buildProfileItem(
+                    Icons.access_time,
+                    'Horaires de jeûne',
+                    '${nutritionResults['user_data']['start_fasting']} - ${nutritionResults['user_data']['end_fasting']}',
+                  ),
+                ],
+                _buildProfileItem(
+                  Icons.monitor_weight,
+                  'IMC',
+                  '${nutritionResults['user_data']['bmi'].toStringAsFixed(1)} kg/m²',
+                ),
+
+                // Nouvelle section pour les recettes
+                const SizedBox(height: 20),
+                Text(
+                  'Recettes détaillées',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.indigo.shade800,
+                  ),
+                ),
+                const SizedBox(height: 15),
+                ...recipes
+                    .map(
+                      (recipe) => Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(15),
+                          border: Border.all(color: Colors.indigo.shade100),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.indigo.withOpacity(0.05),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: Colors.indigo.shade50,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Icon(
+                                    Icons.restaurant_menu,
+                                    color: Colors.indigo,
+                                    size: 24,
+                                  ),
+                                ),
+                                const SizedBox(width: 15),
+                                Expanded(
+                                  child: Text(
+                                    recipe['name'],
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              'Préparation: ${recipe['recette']}',
+                              style: TextStyle(
+                                color: Colors.indigo.shade600,
+                                fontSize: 14,
+                              ),
+                            ),
+                            Text(
+                              'Temps de préparation: ${recipe['temps_preparation']}',
+                              style: TextStyle(
+                                color: Colors.indigo.shade600,
+                                fontSize: 14,
+                              ),
+                            ),
+                            Text(
+                              'Temps de cuisson: ${recipe['temps_cuisson']}',
+                              style: TextStyle(
+                                color: Colors.indigo.shade600,
+                                fontSize: 14,
+                              ),
+                            ),
+                            Text(
+                              'Difficulté: ${recipe['difficulte']}',
+                              style: TextStyle(
+                                color: Colors.indigo.shade600,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                    .toList(),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _generatePDF,
+                    icon: const Icon(Icons.picture_as_pdf, color: Colors.white),
+                    label: const Text(
+                      'Exporter en PDF',
+                      style: TextStyle(color: Colors.white, fontSize: 18),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.indigo,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(25),
+                      ),
+                      elevation: 3,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNutritionGoal(
+    String label,
+    String value,
+    String unit,
+    Color color,
+    IconData icon,
+  ) {
+    return Container(
+      width: MediaQuery.of(context).size.width * 0.4,
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 24),
+          const SizedBox(height: 8),
+          Text(
+            '$value $unit',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+          Text(
+            label,
+            style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProfileItem(IconData icon, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Icon(icon, color: Colors.indigo.shade600, size: 18),
+          const SizedBox(width: 10),
+          Text(
+            '$label: ',
+            style: TextStyle(
+              fontWeight: FontWeight.w500,
+              color: Colors.indigo.shade700,
+            ),
+          ),
+          Expanded(
+            child: Text(value, style: TextStyle(color: Colors.indigo.shade600)),
+          ),
         ],
       ),
     );
@@ -844,23 +1647,30 @@ class _NutritionPageState extends State<NutritionPage>
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           if (currentStep > 0)
-            ElevatedButton(
+            ElevatedButton.icon(
               onPressed: _previousStep,
+              icon: const Icon(Icons.arrow_back, size: 18),
+              label: const Text('Précédent'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.grey.shade300,
+                backgroundColor: Colors.grey.shade200,
                 foregroundColor: Colors.grey.shade700,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 24,
                   vertical: 12,
                 ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(25),
+                ),
+                elevation: 0,
               ),
-              child: const Text('Précédent'),
             )
           else
             const SizedBox.shrink(),
           if (currentStep < totalSteps - 1)
-            ElevatedButton(
+            ElevatedButton.icon(
               onPressed: _nextStep,
+              icon: const Icon(Icons.arrow_forward, size: 18),
+              label: const Text('Suivant'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.indigo,
                 foregroundColor: Colors.white,
@@ -868,8 +1678,11 @@ class _NutritionPageState extends State<NutritionPage>
                   horizontal: 24,
                   vertical: 12,
                 ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(25),
+                ),
+                elevation: 3,
               ),
-              child: const Text('Suivant'),
             )
           else
             const SizedBox.shrink(),
@@ -892,9 +1705,9 @@ class _NutritionPageState extends State<NutritionPage>
         borderRadius: BorderRadius.circular(25),
         boxShadow: [
           BoxShadow(
-            color: Colors.indigo.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+            color: Colors.indigo.withOpacity(0.1),
+            blurRadius: 15,
+            offset: const Offset(0, 5),
           ),
         ],
       ),

@@ -246,9 +246,7 @@ class _NutritionPageState extends State<NutritionPage>
     // Appeler l'API /recettes
     try {
       final response = await http.post(
-        Uri.parse(
-          'https://app-web-wellbeing-3.onrender.com/recettes',
-        ), // Remplacez par l'URL de votre backend
+        Uri.parse('https://app-web-wellbeing-3.onrender.com/api/recettes'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'plats': plats}),
       );
@@ -259,15 +257,38 @@ class _NutritionPageState extends State<NutritionPage>
           setState(() {
             recipes = List<Map<String, dynamic>>.from(data['recettes']);
           });
+        } else {
+          _showErrorDialog('Erreur API: ${data['error']}');
+          setState(() {
+            recipes =
+                plats
+                    .map(
+                      (plat) => {
+                        'name': plat,
+                        'ingredients': 'N/A',
+                        'steps': 'N/A',
+                        'tips': 'N/A',
+                        'recette': 'Erreur: Aucune recette disponible.',
+                        'temps_preparation': 'N/A',
+                        'temps_cuisson': 'N/A',
+                        'difficulte': 'N/A',
+                        'conseils': '',
+                      },
+                    )
+                    .toList();
+          });
         }
       } else {
-        print('Erreur HTTP: ${response.statusCode}');
+        _showErrorDialog('Erreur HTTP: ${response.statusCode}');
         setState(() {
           recipes =
               plats
                   .map(
                     (plat) => {
                       'name': plat,
+                      'ingredients': 'N/A',
+                      'steps': 'N/A',
+                      'tips': 'N/A',
                       'recette':
                           'Erreur: Impossible de récupérer les recettes.',
                       'temps_preparation': 'N/A',
@@ -280,13 +301,16 @@ class _NutritionPageState extends State<NutritionPage>
         });
       }
     } catch (e) {
-      print('Exception lors de l\'appel API: $e');
+      _showErrorDialog('Exception lors de l\'appel API: $e');
       setState(() {
         recipes =
             plats
                 .map(
                   (plat) => {
                     'name': plat,
+                    'ingredients': 'N/A',
+                    'steps': 'N/A',
+                    'tips': 'N/A',
                     'recette': 'Erreur: Connexion au serveur échouée.',
                     'temps_preparation': 'N/A',
                     'temps_cuisson': 'N/A',
@@ -323,6 +347,23 @@ class _NutritionPageState extends State<NutritionPage>
     });
   }
 
+  void _showErrorDialog(String message) {
+    showDialog(
+      context: context,
+      builder:
+          (context) => AlertDialog(
+            title: const Text('Erreur'),
+            content: Text(message),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+    );
+  }
+
   int _calculateRecommendedCalories(double bmi) {
     int baseCalories = 2000;
 
@@ -343,10 +384,20 @@ class _NutritionPageState extends State<NutritionPage>
 
   List<Map<String, String>> _generatePersonalizedMeals() {
     List<Map<String, String>> meals = [
-      {'name': 'Petit-déjeuner équilibré', 'calories': '400', 'time': '07:00'},
-      {'name': 'Déjeuner nutritif', 'calories': '600', 'time': '12:30'},
-      {'name': 'Collation saine', 'calories': '200', 'time': '16:00'},
-      {'name': 'Dîner léger', 'calories': '500', 'time': '19:30'},
+      {'name': 'Achu soup', 'calories': '400', 'time': '07:00'},
+      {
+        'name': 'Brochette de bœuf et manioc',
+        'calories': '600',
+        'time': '12:30',
+      },
+      {'name': 'Eru et waterfufu', 'calories': '200', 'time': '16:00'},
+      {'name': 'Haricots rouges et maïs', 'calories': '500', 'time': '19:30'},
+      {'name': 'Ndolé et plantains', 'calories': '400', 'time': '07:00'},
+      {'name': 'Poulet DG', 'calories': '600', 'time': '12:30'},
+      {'name': 'Riz sauce tomate', 'calories': '200', 'time': '16:00'},
+      {'name': 'Soupe de gombo', 'calories': '500', 'time': '19:30'},
+      {'name': 'Taro sauce jaune', 'calories': '400', 'time': '07:00'},
+      {'name': 'soupe de pomme de terre', 'calories': '600', 'time': '12:30'},
     ];
 
     // Adapter selon les préférences
@@ -435,12 +486,21 @@ class _NutritionPageState extends State<NutritionPage>
                         ),
                       ),
                       pw.SizedBox(height: 10),
-                      pw.Text('Préparation: ${recipe['recette']}'),
+                      pw.Text('Ingrédients: ${recipe['ingredients'] ?? 'N/A'}'),
                       pw.Text(
-                        'Temps de préparation: ${recipe['temps_preparation']}',
+                        'Étapes de préparation: ${recipe['steps'] ?? 'N/A'}',
                       ),
-                      pw.Text('Temps de cuisson: ${recipe['temps_cuisson']}'),
-                      pw.Text('Difficulté: ${recipe['difficulte']}'),
+                      pw.Text(
+                        'Astuces de dégustation: ${recipe['tips'] ?? 'N/A'}',
+                      ),
+                      pw.Text('Préparation: ${recipe['recette'] ?? 'N/A'}'),
+                      pw.Text(
+                        'Temps de préparation: ${recipe['temps_preparation'] ?? 'N/A'}',
+                      ),
+                      pw.Text(
+                        'Temps de cuisson: ${recipe['temps_cuisson'] ?? 'N/A'}',
+                      ),
+                      pw.Text('Difficulté: ${recipe['difficulte'] ?? 'N/A'}'),
                       pw.SizedBox(height: 20),
                     ],
                   ),
@@ -1022,10 +1082,12 @@ class _NutritionPageState extends State<NutritionPage>
                         decimal: true,
                       ),
                       onChanged: (value) {
-                        setState(() {
+                        setState() {
                           formData['height'] =
                               double.tryParse(value) ?? formData['height'];
-                        });
+                        }
+
+                        ;
                       },
                       decoration: InputDecoration(
                         labelText: 'Taille (cm)',
@@ -1523,28 +1585,49 @@ class _NutritionPageState extends State<NutritionPage>
                             ),
                             const SizedBox(height: 10),
                             Text(
-                              'Préparation: ${recipe['recette']}',
+                              'Ingrédients: ${recipe['ingredients'] ?? 'N/A'}',
                               style: TextStyle(
                                 color: Colors.indigo.shade600,
                                 fontSize: 14,
                               ),
                             ),
                             Text(
-                              'Temps de préparation: ${recipe['temps_preparation']}',
+                              'Étapes de préparation: ${recipe['steps'] ?? 'N/A'}',
                               style: TextStyle(
                                 color: Colors.indigo.shade600,
                                 fontSize: 14,
                               ),
                             ),
                             Text(
-                              'Temps de cuisson: ${recipe['temps_cuisson']}',
+                              'Astuces de dégustations: ${recipe['tips'] ?? 'N/A'}',
                               style: TextStyle(
                                 color: Colors.indigo.shade600,
                                 fontSize: 14,
                               ),
                             ),
                             Text(
-                              'Difficulté: ${recipe['difficulte']}',
+                              'Préparation: ${recipe['recette'] ?? 'N/A'}',
+                              style: TextStyle(
+                                color: Colors.indigo.shade600,
+                                fontSize: 14,
+                              ),
+                            ),
+                            Text(
+                              'Temps de préparation: ${recipe['temps_preparation'] ?? 'N/A'}',
+                              style: TextStyle(
+                                color: Colors.indigo.shade600,
+                                fontSize: 14,
+                              ),
+                            ),
+                            Text(
+                              'Temps de cuisson: ${recipe['temps_cuisson'] ?? 'N/A'}',
+                              style: TextStyle(
+                                color: Colors.indigo.shade600,
+                                fontSize: 14,
+                              ),
+                            ),
+                            Text(
+                              'Difficulté: ${recipe['difficulte'] ?? 'N/A'}',
                               style: TextStyle(
                                 color: Colors.indigo.shade600,
                                 fontSize: 14,

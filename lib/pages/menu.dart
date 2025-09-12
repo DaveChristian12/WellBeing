@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
+import 'package:wellbeing/pages/accueil.dart';
 import '../widgets/navigation.dart';
 import '../pages/nutrition.dart';
 import '../pages/paiement.dart';
 import '../services/gemini_service.dart';
 import 'dart:convert';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:path_provider/path_provider.dart';
+import 'dart:io';
+import 'package:open_file/open_file.dart';
+import '../pages/accueil.dart';
 
 class MenuPage extends StatefulWidget {
   final String userId;
@@ -248,93 +255,182 @@ class _MenuPageState extends State<MenuPage> with TickerProviderStateMixin {
     return response.text ?? '';
   }
 
+  Future<void> _generatePDF(Map<String, dynamic> menu) async {
+    final pdf = pw.Document();
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: pw.EdgeInsets.all(16),
+        build: (pw.Context context) {
+          return [
+            pw.Header(
+              level: 0,
+              child: pw.Text(
+                menu['title'],
+                style: pw.TextStyle(
+                  fontSize: 24,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ),
+            pw.SizedBox(height: 20),
+            pw.Text(
+              'Description: ${menu['description']}',
+              style: pw.TextStyle(fontSize: 16),
+            ),
+            pw.Text(
+              'Calories totales: ${menu['calories']}',
+              style: pw.TextStyle(fontSize: 16),
+            ),
+            pw.Text('Type: ${menu['type']}', style: pw.TextStyle(fontSize: 16)),
+            pw.SizedBox(height: 20),
+            pw.Text(
+              'Repas inclus:',
+              style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
+            ),
+            pw.SizedBox(height: 10),
+            ...menu['meals'].map<pw.Widget>((meal) {
+              return pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    '${meal['type']}: ${meal['name']}',
+                    style: pw.TextStyle(
+                      fontSize: 16,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                  pw.Text('Calories: ${meal['calories']}'),
+                  pw.Text('Ingrédients: ${meal['ingredients'].join(', ')}'),
+                  pw.SizedBox(height: 15),
+                ],
+              );
+            }).toList(),
+          ];
+        },
+      ),
+    );
+
+    final directory = await getApplicationDocumentsDirectory();
+    final file = File(
+      '${directory.path}/menu_${menu['title'].replaceAll(' ', '_')}.pdf',
+    );
+    await file.writeAsBytes(await pdf.save());
+
+    await OpenFile.open(file.path);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('PDF téléchargé avec succès : ${file.path}'),
+        backgroundColor: Colors.indigo,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.indigo.shade50,
-      body: SafeArea(
-        child: FadeTransition(
-          opacity: _fadeAnimation,
-          child: SlideTransition(
-            position: _slideAnimation,
-            child: CustomScrollView(
-              physics: const BouncingScrollPhysics(),
-              slivers: [
-                SliverAppBar(
-                  expandedHeight: 120.0,
-                  backgroundColor: Colors.transparent,
-                  elevation: 0,
-                  pinned: true,
-                  flexibleSpace: FlexibleSpaceBar(
-                    titlePadding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 10,
+    return PopScope(
+      canPop: false,
+      onPopInvoked: (didPop) async {
+        if (didPop) {
+          return;
+        }
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => AccueilPage(userId: widget.userId),
+          ),
+        );
+      },
+      child: Scaffold(
+        backgroundColor: Colors.indigo.shade50,
+        body: SafeArea(
+          child: FadeTransition(
+            opacity: _fadeAnimation,
+            child: SlideTransition(
+              position: _slideAnimation,
+              child: CustomScrollView(
+                physics: const BouncingScrollPhysics(),
+                slivers: [
+                  SliverAppBar(
+                    expandedHeight: 120.0,
+                    backgroundColor: Colors.transparent,
+                    elevation: 0,
+                    pinned: true,
+                    flexibleSpace: FlexibleSpaceBar(
+                      titlePadding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 10,
+                      ),
+                      title: _buildModernHeader(),
+                      background: Container(color: Colors.transparent),
                     ),
-                    title: _buildModernHeader(),
-                    background: Container(color: Colors.transparent),
                   ),
-                ),
-                SliverList(
-                  delegate: SliverChildListDelegate([
-                    const SizedBox(height: 20),
+                  SliverList(
+                    delegate: SliverChildListDelegate([
+                      const SizedBox(height: 20),
 
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Menus Intelligents',
-                            style: TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.indigo.shade900,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Nutrition personnalisée par IA ✨',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: Colors.purple.shade600,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    _buildGenerateButton(),
-                    const SizedBox(height: 30),
-                    _buildSectionTitle(),
-                    const SizedBox(height: 20),
-                    // Scroll horizontal des menus
-                    Container(
-                      height: 700, // Hauteur fixe pour le scroll horizontal
-                      child: ListView.builder(
-                        scrollDirection: Axis.horizontal,
+                      Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 20),
-                        itemCount: menus.length,
-                        itemBuilder: (context, index) {
-                          return Container(
-                            width: 320, // Largeur fixe pour chaque carte
-                            margin: const EdgeInsets.only(right: 16),
-                            child: _buildEnhancedMenuCard(menus[index]),
-                          );
-                        },
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Menus Intelligents',
+                              style: TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.indigo.shade900,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Nutrition personnalisée par IA ✨',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: Colors.purple.shade600,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 100),
-                  ]),
-                ),
-              ],
+                      const SizedBox(height: 20),
+                      _buildGenerateButton(),
+                      const SizedBox(height: 30),
+                      _buildSectionTitle(),
+                      const SizedBox(height: 20),
+                      // Scroll horizontal des menus
+                      Container(
+                        height: 700, // Hauteur fixe pour le scroll horizontal
+                        child: ListView.builder(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          itemCount: menus.length,
+                          itemBuilder: (context, index) {
+                            return Container(
+                              width: 320, // Largeur fixe pour chaque carte
+                              margin: const EdgeInsets.only(right: 16),
+                              child: _buildEnhancedMenuCard(menus[index]),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 100),
+                    ]),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-      bottomNavigationBar: BottomNavigationWidget(
-        userId: widget.userId,
-        currentIndex: 1,
+        bottomNavigationBar: BottomNavigationWidget(
+          userId: widget.userId,
+          currentIndex: 1,
+        ),
       ),
     );
   }
@@ -626,7 +722,7 @@ class _MenuPageState extends State<MenuPage> with TickerProviderStateMixin {
                       const SizedBox(width: 12),
                       Expanded(
                         child: ElevatedButton(
-                          onPressed: () => _adoptMenu(menu),
+                          onPressed: () => _generatePDF(menu),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: menu['color'],
                             shape: RoundedRectangleBorder(
@@ -635,7 +731,7 @@ class _MenuPageState extends State<MenuPage> with TickerProviderStateMixin {
                             padding: const EdgeInsets.symmetric(vertical: 12),
                           ),
                           child: const Text(
-                            'Adopter',
+                            'Télécharger',
                             style: TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.bold,
@@ -761,7 +857,6 @@ class _MenuPageState extends State<MenuPage> with TickerProviderStateMixin {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Pays/Région
                       DropdownButtonFormField<String>(
                         value: selectedCountry,
                         decoration: InputDecoration(
@@ -824,8 +919,6 @@ class _MenuPageState extends State<MenuPage> with TickerProviderStateMixin {
                                 setDialogState(() => selectedCountry = value!),
                       ),
                       const SizedBox(height: 12),
-
-                      // Type de régime
                       DropdownButtonFormField<String>(
                         value: selectedDiet,
                         decoration: InputDecoration(
@@ -861,8 +954,6 @@ class _MenuPageState extends State<MenuPage> with TickerProviderStateMixin {
                                 setDialogState(() => selectedDiet = value!),
                       ),
                       const SizedBox(height: 12),
-
-                      // Objectif
                       DropdownButtonFormField<String>(
                         value: selectedGoal,
                         decoration: InputDecoration(
@@ -895,8 +986,6 @@ class _MenuPageState extends State<MenuPage> with TickerProviderStateMixin {
                                 setDialogState(() => selectedGoal = value!),
                       ),
                       const SizedBox(height: 12),
-
-                      // Calories
                       TextField(
                         controller: caloriesController,
                         decoration: InputDecoration(
@@ -913,8 +1002,6 @@ class _MenuPageState extends State<MenuPage> with TickerProviderStateMixin {
                         keyboardType: TextInputType.number,
                       ),
                       const SizedBox(height: 12),
-
-                      // Allergies
                       TextField(
                         controller: allergiesController,
                         decoration: InputDecoration(
@@ -931,8 +1018,6 @@ class _MenuPageState extends State<MenuPage> with TickerProviderStateMixin {
                         maxLines: 2,
                       ),
                       const SizedBox(height: 12),
-
-                      // Préférences
                       TextField(
                         controller: preferencesController,
                         decoration: InputDecoration(
@@ -948,8 +1033,6 @@ class _MenuPageState extends State<MenuPage> with TickerProviderStateMixin {
                         ),
                         maxLines: 2,
                       ),
-
-                      // Info sur la cuisine locale
                       const SizedBox(height: 15),
                       Container(
                         padding: const EdgeInsets.all(12),
@@ -1142,7 +1225,6 @@ class _MenuPageState extends State<MenuPage> with TickerProviderStateMixin {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
-
           child: Container(
             padding: const EdgeInsets.all(30),
             decoration: BoxDecoration(
@@ -1443,7 +1525,7 @@ class _MenuPageState extends State<MenuPage> with TickerProviderStateMixin {
                         child: ElevatedButton(
                           onPressed: () {
                             Navigator.of(context).pop();
-                            _adoptMenu(menu);
+                            _generatePDF(menu);
                           },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: menu['color'],
@@ -1453,7 +1535,7 @@ class _MenuPageState extends State<MenuPage> with TickerProviderStateMixin {
                             padding: const EdgeInsets.symmetric(vertical: 12),
                           ),
                           child: const Text(
-                            'Adopter ce menu',
+                            'Télécharger',
                             style: TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.bold,
@@ -1467,61 +1549,6 @@ class _MenuPageState extends State<MenuPage> with TickerProviderStateMixin {
               ],
             ),
           ),
-        );
-      },
-    );
-  }
-
-  void _adoptMenu(Map<String, dynamic> menu) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: Row(
-            children: [
-              Icon(Icons.check_circle_outline, color: Colors.indigo, size: 28),
-              const SizedBox(width: 10),
-              const Text('Menu Adopté !'),
-            ],
-          ),
-          content: Text(
-            'Le menu "${menu['title']}" a été ajouté à votre programme. Voulez-vous voir votre suivi nutritionnel mis à jour ?',
-            style: TextStyle(color: Colors.grey[600]),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Plus tard'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder:
-                        (context) => NutritionPage(
-                          userId: widget.userId,
-                          adoptedMenu: menu,
-                        ),
-                  ),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.indigo,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              child: const Text(
-                'Voir le suivi',
-                style: TextStyle(color: Colors.white),
-              ),
-            ),
-          ],
         );
       },
     );

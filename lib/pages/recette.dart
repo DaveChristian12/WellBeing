@@ -7,6 +7,7 @@ import 'package:printing/printing.dart';
 import '../widgets/navigation.dart';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
+import '../pages/accueil.dart';
 
 class RecettePage extends StatefulWidget {
   final String userId;
@@ -342,7 +343,6 @@ class _RecettePageState extends State<RecettePage>
         'Servir avec oignons crus et piment en poudre.',
       ],
     },
-    // pour l'ajout d'autres recettes
   ];
 
   List<String> categories = [
@@ -358,7 +358,7 @@ class _RecettePageState extends State<RecettePage>
   void initState() {
     super.initState();
 
-    // ✨ AJOUT : Vérifie si une catégorie initiale est passée au widget
+    // Vérifie si une catégorie initiale est passée au widget
     if (widget.initialCategory != null &&
         categories.contains(widget.initialCategory)) {
       selectedCategory = widget.initialCategory!;
@@ -466,99 +466,112 @@ class _RecettePageState extends State<RecettePage>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.indigo.shade50, // ✨ MODIFICATION: Couleur de fond
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ✨ MODIFICATION: Header redessiné
-            Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: Row(
-                children: [
-                  Image.asset(
-                    'assets/logo.png',
-                    width: 40,
-                    height: 40,
-                    errorBuilder:
-                        (context, error, stackTrace) => Icon(
-                          Icons.health_and_safety,
-                          color: Colors.indigo.shade800,
-                          size: 32,
-                        ),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    'WellBeing',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.indigo.shade900,
+    return PopScope(
+      canPop: false,
+      onPopInvoked: (didPop) async {
+        if (didPop) {
+          return;
+        }
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => AccueilPage(userId: widget.userId),
+          ),
+        );
+      },
+      child: Scaffold(
+        backgroundColor: Colors.indigo.shade50,
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Header
+              Padding(
+                padding: const EdgeInsets.all(20.0),
+                child: Row(
+                  children: [
+                    Image.asset(
+                      'assets/logo.png',
+                      width: 40,
+                      height: 40,
+                      errorBuilder:
+                          (context, error, stackTrace) => Icon(
+                            Icons.health_and_safety,
+                            color: Colors.indigo.shade800,
+                            size: 32,
+                          ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            // ✨ MODIFICATION: Titre de la page redessiné
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Vos Recettes',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.indigo.shade900,
+                    const SizedBox(width: 12),
+                    Text(
+                      'WellBeing',
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.indigo.shade900,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Découvrez et créez des plats sur-mesure',
-                    style: TextStyle(fontSize: 16, color: Colors.grey[600]),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            // ✨ MODIFICATION: TabBar redessinée
-            TabBar(
-              controller: _tabController,
-              indicatorColor: Colors.indigo,
-              labelColor: Colors.indigo,
-              unselectedLabelColor: Colors.grey,
-              tabs: const [
-                Tab(text: 'Mes Recettes'),
-                Tab(text: 'Générer par IA'),
-              ],
-            ),
-            Expanded(
-              child: TabBarView(
-                controller: _tabController,
-                children: [_buildRecettesTab(), _buildGenerateTab()],
-              ),
-            ),
-          ],
-        ),
-      ),
-      // ✨ MODIFICATION: FAB redessiné
-      floatingActionButton:
-          _selectedRecettes.isNotEmpty
-              ? FloatingActionButton.extended(
-                onPressed: _generatePdf,
-                backgroundColor: Colors.indigo,
-                icon: const Icon(Icons.picture_as_pdf, color: Colors.white),
-                label: const Text(
-                  "Générer PDF",
-                  style: TextStyle(color: Colors.white),
+                  ],
                 ),
-              )
-              : null,
-      bottomNavigationBar: BottomNavigationWidget(
-        userId: widget.userId,
-        currentIndex: 3,
+              ),
+              // Titre de la page
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Vos Recettes',
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.indigo.shade900,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Découvrez et créez des plats sur-mesure',
+                      style: TextStyle(fontSize: 16, color: Colors.grey[600]),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              // TabBar
+              TabBar(
+                controller: _tabController,
+                indicatorColor: Colors.indigo,
+                labelColor: Colors.indigo,
+                unselectedLabelColor: Colors.grey,
+                tabs: const [
+                  Tab(text: 'Mes Recettes'),
+                  Tab(text: 'Générer par IA'),
+                ],
+              ),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabController,
+                  children: [_buildRecettesTab(), _buildGenerateTab()],
+                ),
+              ),
+            ],
+          ),
+        ),
+        floatingActionButton:
+            _selectedRecettes.isNotEmpty
+                ? FloatingActionButton.extended(
+                  onPressed: _generatePdf,
+                  backgroundColor: Colors.indigo,
+                  icon: const Icon(Icons.picture_as_pdf, color: Colors.white),
+                  label: const Text(
+                    "Générer PDF",
+                    style: TextStyle(color: Colors.white),
+                  ),
+                )
+                : null,
+        bottomNavigationBar: BottomNavigationWidget(
+          userId: widget.userId,
+          currentIndex: 3,
+        ),
       ),
     );
   }
@@ -570,7 +583,7 @@ class _RecettePageState extends State<RecettePage>
             : recettes.where((r) => r['category'] == selectedCategory).toList();
     return Column(
       children: [
-        // ✨ MODIFICATION: FilterChips redessinés
+        // FilterChips
         Container(
           height: 50,
           margin: const EdgeInsets.symmetric(vertical: 15),
@@ -617,7 +630,6 @@ class _RecettePageState extends State<RecettePage>
     );
   }
 
-  // ✨ --- L'ONGLET GENERER ENTIÈREMENT REDESSINÉ --- ✨
   Widget _buildGenerateTab() {
     return Container(
       decoration: BoxDecoration(
@@ -636,7 +648,6 @@ class _RecettePageState extends State<RecettePage>
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Utilisation d'AnimatedSwitcher pour une transition douce
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 500),
                 child:
@@ -651,7 +662,6 @@ class _RecettePageState extends State<RecettePage>
     );
   }
 
-  // Widget pour le formulaire de génération
   Widget _buildGeneratorForm() {
     return Column(
       key: const ValueKey('form'),
@@ -713,7 +723,6 @@ class _RecettePageState extends State<RecettePage>
           ),
         ),
         const SizedBox(height: 30),
-        // Bouton avec dégradé
         InkWell(
           onTap: _generateRecetteFromInput,
           borderRadius: BorderRadius.circular(25),
@@ -736,7 +745,6 @@ class _RecettePageState extends State<RecettePage>
             child: const Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                //Icon(Icons.sparkles_outlined, color: Colors.white),
                 SizedBox(width: 10),
                 Text(
                   'Créer la recette',
@@ -754,7 +762,6 @@ class _RecettePageState extends State<RecettePage>
     );
   }
 
-  // Widget pour l'animation de chargement futuriste
   Widget _buildGeneratingIndicator() {
     return Column(
       key: const ValueKey('loading'),
@@ -810,7 +817,6 @@ class _RecettePageState extends State<RecettePage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // --- Image locale ou placeholder ---
           Container(
             height: 150,
             decoration: BoxDecoration(
@@ -845,13 +851,11 @@ class _RecettePageState extends State<RecettePage>
                     )
                     : null,
           ),
-          // --- Infos recette ---
           Padding(
             padding: const EdgeInsets.all(15),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Titre + checkbox
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -878,13 +882,11 @@ class _RecettePageState extends State<RecettePage>
                     ),
                   ],
                 ),
-                // Description
                 Text(
                   recette['description'],
                   style: TextStyle(fontSize: 14, color: Colors.grey[600]),
                 ),
                 const SizedBox(height: 12),
-                // Temps + calories
                 Row(
                   children: [
                     Icon(
@@ -911,7 +913,6 @@ class _RecettePageState extends State<RecettePage>
                   ],
                 ),
                 const SizedBox(height: 15),
-                // Bouton voir la recette
                 ElevatedButton(
                   onPressed: () => _showRecetteDetails(recette),
                   style: ElevatedButton.styleFrom(
@@ -937,7 +938,6 @@ class _RecettePageState extends State<RecettePage>
   }
 
   void _showRecetteDetails(Map<String, dynamic> recette) {
-    // Transformer les listes en chaînes de caractères pour l'affichage
     final ingredientsText = (recette['ingredients'] as List<dynamic>)
         .map((item) => '• $item')
         .join('\n');
@@ -952,7 +952,6 @@ class _RecettePageState extends State<RecettePage>
         return AlertDialog(
           title: Text(recette['title']),
           content: SingleChildScrollView(
-            // Pour les recettes longues
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1064,20 +1063,12 @@ class _RecettePageState extends State<RecettePage>
       ),
     );
 
-    // ✨ --- PARTIE AJOUTÉE POUR LA SAUVEGARDE --- ✨
-
-    // 1. Obtenir le répertoire des documents de l'application
     final directory = await getApplicationDocumentsDirectory();
     final path = directory.path;
-
-    // 2. Créer un nom de fichier unique basé sur la date et l'heure
     final timestamp = DateTime.now().toIso8601String().replaceAll(':', '-');
     final file = File('$path/liste-courses-$timestamp.pdf');
-
-    // 3. Écrire les données du PDF dans le fichier
     await file.writeAsBytes(await doc.save());
 
-    // 4. Afficher une confirmation à l'utilisateur
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text(

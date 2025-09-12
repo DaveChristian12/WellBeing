@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/navigation.dart';
 import '../pages/connexion.dart';
+import '../pages/accueil.dart';
 
 class ModificationPage extends StatefulWidget {
   final String userId;
@@ -76,47 +77,60 @@ class _EditProfilePageState extends State<ModificationPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.indigo.shade50,
-      body: CustomScrollView(
-        physics: const BouncingScrollPhysics(),
-        slivers: [
-          SliverAppBar(
-            backgroundColor: Colors.indigo.shade50,
-            elevation: 0,
-            pinned: true,
-            centerTitle: true,
-            title: Text(
-              'Modifier le Profil',
-              style: TextStyle(
-                color: Colors.indigo.shade900,
-                fontWeight: FontWeight.bold,
+    return PopScope(
+      canPop: false,
+      onPopInvoked: (didPop) async {
+        if (didPop) {
+          return;
+        }
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => AccueilPage(userId: widget.userId),
+          ),
+        );
+      },
+      child: Scaffold(
+        backgroundColor: Colors.indigo.shade50,
+        body: CustomScrollView(
+          physics: const BouncingScrollPhysics(),
+          slivers: [
+            SliverAppBar(
+              backgroundColor: Colors.indigo.shade50,
+              elevation: 0,
+              pinned: true,
+              centerTitle: true,
+              title: Text(
+                'Modifier le Profil',
+                style: TextStyle(
+                  color: Colors.indigo.shade900,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.exit_to_app, color: Colors.red),
+                  onPressed: _confirmLogout,
+                ),
+              ],
             ),
-            actions: [
-              IconButton(
-                icon: const Icon(Icons.exit_to_app, color: Colors.red),
-                onPressed: _confirmLogout,
-              ),
-            ],
-          ),
-
-          SliverList(
-            delegate: SliverChildListDelegate([
-              const SizedBox(height: 30),
-              _buildProfilePictureEditor(),
-              const SizedBox(height: 40),
-              _buildProfileForm(),
-              const SizedBox(height: 40),
-              _buildSaveButton(),
-              const SizedBox(height: 40),
-            ]),
-          ),
-        ],
-      ),
-      bottomNavigationBar: BottomNavigationWidget(
-        userId: widget.userId,
-        currentIndex: 4,
+            SliverList(
+              delegate: SliverChildListDelegate([
+                const SizedBox(height: 30),
+                _buildProfilePictureEditor(),
+                const SizedBox(height: 40),
+                _buildProfileForm(),
+                const SizedBox(height: 40),
+                _buildSaveButton(),
+                const SizedBox(height: 40),
+              ]),
+            ),
+          ],
+        ),
+        bottomNavigationBar: BottomNavigationWidget(
+          userId: widget.userId,
+          currentIndex: 4,
+        ),
       ),
     );
   }

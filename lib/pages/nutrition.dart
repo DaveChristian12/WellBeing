@@ -7,6 +7,8 @@ import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 import 'package:open_file/open_file.dart';
 import '../widgets/navigation.dart';
+import '../pages/accueil.dart';
+import 'dart:math'; // Pour la sélection aléatoire
 
 // CustomPainter pour le triangle de l'IMC
 class TrianglePainter extends CustomPainter {
@@ -227,7 +229,7 @@ class _NutritionPageState extends State<NutritionPage>
     }
   }
 
-  // Adaptation du menu selon les données collectées - comme dans le HTML
+  // Adaptation du menu selon les données collectées
   Future<void> _adaptMenu() async {
     setState(() {
       isLoading = true;
@@ -237,11 +239,21 @@ class _NutritionPageState extends State<NutritionPage>
     await Future.delayed(const Duration(seconds: 2));
 
     double bmi = _calculateBMI();
-    int recommendedCalories = _calculateRecommendedCalories(bmi);
     List<Map<String, String>> mealSuggestions = _generatePersonalizedMeals();
 
-    // Préparer la liste des plats pour l'API
-    List<String> plats = mealSuggestions.map((meal) => meal['name']!).toList();
+    // Sélectionner un repas aléatoire parmi les suggestions
+    final random = Random();
+    Map<String, String> selectedMeal =
+        mealSuggestions[random.nextInt(mealSuggestions.length)];
+
+    // Calculer les valeurs nutritionnelles proportionnelles au repas sélectionné
+    double mealCalories = double.tryParse(selectedMeal['calories']!) ?? 0;
+    double mealProteins = mealCalories * 0.15 / 4;
+    double mealCarbs = mealCalories * 0.55 / 4;
+    double mealFats = mealCalories * 0.30 / 9;
+
+    // Préparer la liste des plats pour l'API (uniquement le repas sélectionné)
+    List<String> plats = [selectedMeal['name']!];
 
     // Appeler l'API /recettes
     try {
@@ -327,6 +339,10 @@ class _NutritionPageState extends State<NutritionPage>
         'success': true,
         'user_data': {
           'preferences': formData['preferences'],
+          'preferences_applied':
+              formData['preferences'].isNotEmpty
+                  ? 'Les préférences ${formData['preferences'].join(', ')} ont été prises en compte.'
+                  : 'Aucune préférence spécifique appliquée.',
           'fasting_type': formData['fasting_type'],
           'start_fasting': formData['start_fasting']?.format(context),
           'end_fasting': formData['end_fasting']?.format(context),
@@ -335,12 +351,14 @@ class _NutritionPageState extends State<NutritionPage>
           'bmi': bmi,
         },
         'nutrition_plan': {
-          'daily_calories': recommendedCalories,
-          'protein_target': (recommendedCalories * 0.15 / 4).round(),
-          'carbs_target': (recommendedCalories * 0.55 / 4).round(),
-          'fats_target': (recommendedCalories * 0.30 / 9).round(),
+          'daily_calories': mealCalories.round(),
+          'protein_target': mealProteins.round(),
+          'carbs_target': mealCarbs.round(),
+          'fats_target': mealFats.round(),
         },
-        'meal_suggestions': mealSuggestions,
+        'meal_suggestions': [
+          selectedMeal,
+        ], // Stocker uniquement le repas sélectionné
         'recommendations': _generateRecommendations(bmi),
       };
       isLoading = false;
@@ -397,25 +415,8 @@ class _NutritionPageState extends State<NutritionPage>
       {'name': 'Riz sauce tomate', 'calories': '200', 'time': '16:00'},
       {'name': 'Soupe de gombo', 'calories': '500', 'time': '19:30'},
       {'name': 'Taro sauce jaune', 'calories': '400', 'time': '07:00'},
-      {'name': 'soupe de pomme de terre', 'calories': '600', 'time': '12:30'},
+      {'name': 'Soupe de pomme de terre', 'calories': '600', 'time': '12:30'},
     ];
-
-    // Adapter selon les préférences
-    List<String> preferences = List<String>.from(formData['preferences']);
-
-    if (preferences.contains('végétarien')) {
-      meals =
-          meals
-              .map((meal) => {...meal, 'name': '${meal['name']} (végétarien)'})
-              .toList();
-    }
-
-    if (preferences.contains('sans gluten')) {
-      meals =
-          meals
-              .map((meal) => {...meal, 'name': '${meal['name']} (sans gluten)'})
-              .toList();
-    }
 
     return meals;
   }
@@ -532,35 +533,49 @@ class _NutritionPageState extends State<NutritionPage>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.indigo.shade50,
-      body: SafeArea(
-        child: FadeTransition(
-          opacity: _fadeAnimation,
-          child: SlideTransition(
-            position: _slideAnimation,
-            child: Column(
-              children: [
-                _buildAppBar(),
-                _buildProgressIndicator(),
-                Expanded(
-                  child: FadeTransition(
-                    opacity: _stepOpacityAnimation,
-                    child: SlideTransition(
-                      position: _stepSlideAnimation,
-                      child: _buildCurrentStep(),
+    return PopScope(
+      canPop: false,
+      onPopInvoked: (didPop) async {
+        if (didPop) {
+          return;
+        }
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => AccueilPage(userId: widget.userId),
+          ),
+        );
+      },
+      child: Scaffold(
+        backgroundColor: Colors.indigo.shade50,
+        body: SafeArea(
+          child: FadeTransition(
+            opacity: _fadeAnimation,
+            child: SlideTransition(
+              position: _slideAnimation,
+              child: Column(
+                children: [
+                  _buildAppBar(),
+                  _buildProgressIndicator(),
+                  Expanded(
+                    child: FadeTransition(
+                      opacity: _stepOpacityAnimation,
+                      child: SlideTransition(
+                        position: _stepSlideAnimation,
+                        child: _buildCurrentStep(),
+                      ),
                     ),
                   ),
-                ),
-                _buildNavigationButtons(),
-              ],
+                  _buildNavigationButtons(),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-      bottomNavigationBar: BottomNavigationWidget(
-        userId: widget.userId,
-        currentIndex: 2,
+        bottomNavigationBar: BottomNavigationWidget(
+          userId: widget.userId,
+          currentIndex: 2,
+        ),
       ),
     );
   }
@@ -1082,12 +1097,10 @@ class _NutritionPageState extends State<NutritionPage>
                         decimal: true,
                       ),
                       onChanged: (value) {
-                        setState() {
+                        setState(() {
                           formData['height'] =
                               double.tryParse(value) ?? formData['height'];
-                        }
-
-                        ;
+                        });
                       },
                       decoration: InputDecoration(
                         labelText: 'Taille (cm)',
@@ -1341,7 +1354,7 @@ class _NutritionPageState extends State<NutritionPage>
           ),
           const SizedBox(height: 30),
 
-          // Plan de repas
+          // Plan de repas suggéré
           Text(
             'Plan de repas suggéré',
             style: TextStyle(
@@ -1473,9 +1486,9 @@ class _NutritionPageState extends State<NutritionPage>
                 ),
               )
               .toList(),
+          const SizedBox(height: 30),
 
           // Résumé des données utilisateur
-          const SizedBox(height: 30),
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -1505,6 +1518,7 @@ class _NutritionPageState extends State<NutritionPage>
                     ),
                   ),
                 ],
+
                 if (nutritionResults['user_data']['fasting_type'] != null) ...[
                   _buildProfileItem(
                     Icons.schedule,
@@ -1526,10 +1540,10 @@ class _NutritionPageState extends State<NutritionPage>
                   '${nutritionResults['user_data']['bmi'].toStringAsFixed(1)} kg/m²',
                 ),
 
-                // Nouvelle section pour les recettes
+                // Nouvelle section pour la recette détaillée
                 const SizedBox(height: 20),
                 Text(
-                  'Recettes détaillées',
+                  'Recette détaillée',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
@@ -1537,107 +1551,79 @@ class _NutritionPageState extends State<NutritionPage>
                   ),
                 ),
                 const SizedBox(height: 15),
-                ...recipes
-                    .map(
-                      (recipe) => Container(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(15),
-                          border: Border.all(color: Colors.indigo.shade100),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.indigo.withOpacity(0.05),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
+                if (recipes.isNotEmpty) ...[
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(color: Colors.indigo.shade100),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.indigo.withOpacity(0.05),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
                           children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: Colors.indigo.shade50,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Icon(
-                                    Icons.restaurant_menu,
-                                    color: Colors.indigo,
-                                    size: 24,
-                                  ),
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: Colors.indigo.shade50,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                Icons.restaurant_menu,
+                                color: Colors.indigo,
+                                size: 24,
+                              ),
+                            ),
+                            const SizedBox(width: 15),
+                            Expanded(
+                              child: Text(
+                                recipes[0]['name'],
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 16,
                                 ),
-                                const SizedBox(width: 15),
-                                Expanded(
-                                  child: Text(
-                                    recipe['name'],
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 16,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              'Ingrédients: ${recipe['ingredients'] ?? 'N/A'}',
-                              style: TextStyle(
-                                color: Colors.indigo.shade600,
-                                fontSize: 14,
-                              ),
-                            ),
-                            Text(
-                              'Étapes de préparation: ${recipe['steps'] ?? 'N/A'}',
-                              style: TextStyle(
-                                color: Colors.indigo.shade600,
-                                fontSize: 14,
-                              ),
-                            ),
-                            Text(
-                              'Astuces de dégustations: ${recipe['tips'] ?? 'N/A'}',
-                              style: TextStyle(
-                                color: Colors.indigo.shade600,
-                                fontSize: 14,
-                              ),
-                            ),
-                            Text(
-                              'Préparation: ${recipe['recette'] ?? 'N/A'}',
-                              style: TextStyle(
-                                color: Colors.indigo.shade600,
-                                fontSize: 14,
-                              ),
-                            ),
-                            Text(
-                              'Temps de préparation: ${recipe['temps_preparation'] ?? 'N/A'}',
-                              style: TextStyle(
-                                color: Colors.indigo.shade600,
-                                fontSize: 14,
-                              ),
-                            ),
-                            Text(
-                              'Temps de cuisson: ${recipe['temps_cuisson'] ?? 'N/A'}',
-                              style: TextStyle(
-                                color: Colors.indigo.shade600,
-                                fontSize: 14,
-                              ),
-                            ),
-                            Text(
-                              'Difficulté: ${recipe['difficulte'] ?? 'N/A'}',
-                              style: TextStyle(
-                                color: Colors.indigo.shade600,
-                                fontSize: 14,
                               ),
                             ),
                           ],
                         ),
-                      ),
-                    )
-                    .toList(),
+                        const SizedBox(height: 10),
+
+                        Text(
+                          'Préparation: ${recipes[0]['recette'] ?? 'N/A'}',
+                          style: TextStyle(
+                            color: Colors.indigo.shade600,
+                            fontSize: 14,
+                          ),
+                        ),
+                        Text(
+                          'Temps de préparation: ${recipes[0]['temps_preparation'] ?? 'N/A'}',
+                          style: TextStyle(
+                            color: Colors.indigo.shade600,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else ...[
+                  Text(
+                    'Aucune recette disponible pour le moment.',
+                    style: TextStyle(
+                      color: Colors.indigo.shade600,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,
